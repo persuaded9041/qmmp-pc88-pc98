@@ -6,12 +6,14 @@ checks=( *.sha256 )
 manifests=( *.txt )
 sources=( *-source.tar.gz )
 archives=( *.tar.gz )
-[[ ${#checks[@]} == 6 && ${#manifests[@]} == 5 && ${#sources[@]} == 1 && ${#archives[@]} == 6 ]] ||
+windows=( *.zip )
+[[ ${#checks[@]} == 7 && ${#manifests[@]} == 6 && ${#sources[@]} == 1 && ${#archives[@]} == 6 && ${#windows[@]} == 1 ]] ||
     { echo "Incomplete release matrix" >&2; exit 1; }
 sha256sum --check "${checks[@]}"
-sha256sum "${archives[@]}" > SHA256SUMS
+sha256sum "${archives[@]}" "${windows[@]}" > SHA256SUMS
 {
-    printf 'Prebuilt Linux x86_64 packages. Extract the matching archive and run `bash install.sh --system`.\n'
+    printf 'Linux x86_64: extract the matching .tar.gz archive and run `bash install.sh --system`.\n'
+    printf 'Windows x86_64: extract the .zip archive and merge its bin and lib directories into the matching Qmmp installation while Qmmp is closed.\n'
     printf 'For other ABI targets, build the accompanying source archive locally.\n\n'
     printf '| Distribution | Qmmp | Qt |\n|---|---|---|\n'
     for m in "${manifests[@]}"; do

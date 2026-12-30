@@ -5,8 +5,10 @@
 
 
 #ifdef _WIN32
+	#include <windows.h>
+	#include <tchar.h>
 
-	#if _MSC_VER >= 1600
+	#if defined(__GNUC__) || _MSC_VER >= 1600
 
 		#include <cstdint>
 

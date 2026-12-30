@@ -1,7 +1,7 @@
 find_package(ZLIB REQUIRED)
 set(ENGINE_DIR "${OPNA_DIR}")
 
-add_executable(qmmp-vgm-helper src/vgm-helper.cpp src/opn-renderer.cpp)
+add_renderer(qmmp-vgm-helper src/vgm-helper.cpp src/opn-renderer.cpp)
 target_link_libraries(qmmp-vgm-helper PRIVATE opna_core ymfm_core ZLIB::ZLIB m)
 
 if(BUILD_QMMP_PLUGINS)
@@ -10,6 +10,9 @@ if(BUILD_QMMP_PLUGINS)
         src/vgm-metadata.cpp src/vgm-metadata.h
     )
     set_target_properties(vgm PROPERTIES AUTOMOC ON OUTPUT_NAME vgmopna)
+    if(WIN32)
+        set_target_properties(vgm PROPERTIES PREFIX "")
+    endif()
     target_include_directories(vgm PRIVATE "${QMMP_INCLUDE_DIR}")
     target_compile_definitions(vgm PRIVATE VGM_PLUGIN_VERSION="${PROJECT_VERSION}")
     target_link_libraries(vgm PRIVATE pcm_cache album_metadata Qt6::Core Qt6::Widgets Threads::Threads ZLIB::ZLIB "${QMMP_LIBRARY}")

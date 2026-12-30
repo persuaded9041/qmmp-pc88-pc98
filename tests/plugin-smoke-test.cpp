@@ -37,7 +37,6 @@ int main(int argc, char **argv)
             {QString::fromLocal8Bit(argv[5]), kind, directory.path()}) != 0) return 3;
         const auto suffix = kind == "pmd" ? ".m2" : kind == "fmp" ? ".ovi" : ".vgm";
         path = directory.filePath(QStringLiteral("diagnostic") + QString::fromLatin1(suffix));
-        if (kind != "vgmopna") helper = directory.filePath(QStringLiteral("diagnostic-helper"));
     } else {
         path = QString::fromLocal8Bit(argv[4]);
     }

@@ -36,9 +36,34 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build, test and package Qmmp 2.4.3 for Windows
+        shell: pwsh
+        run: ./scripts/build-windows.ps1
+
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qmmp-pc88-pc98-windows
+          path: |
+            dist/windows/*.zip
+            dist/windows/*.txt
+            dist/windows/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -65,6 +90,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         working-directory: release
         run: |
-          gh release create "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" ./*.tar.gz ./*.zip SHA256SUMS \
             --verify-tag --title "Qmmp PC-88/PC-98 $GITHUB_REF_NAME" \
             --notes-file RELEASE-NOTES.md

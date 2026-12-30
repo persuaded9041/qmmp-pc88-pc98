@@ -25,25 +25,10 @@ else:
     # whose native format tests run separately; no game music is shipped.
     if kind == "pmd":
         (root/"diagnostic.m2").write_bytes(bytes([0,0x18,0])+bytes(29))
-        rate = 44100
     elif kind == "fmp":
         header = bytearray(120)
         header[0] = 100
         header[100:104] = b"FMC\x69"
         (root/"diagnostic.ovi").write_bytes(header)
-        rate = 55467
     else:
         raise SystemExit("Unknown decoder")
-    helper = root/"diagnostic-helper"
-    helper.write_text(f"""#!/usr/bin/env python3
-import struct, sys
-if sys.argv[1] == "info":
-    print("2000\\n0\\nDiagnostic\\nTest artist\\n\\nTest memo")
-elif sys.argv[1] == "play":
-    for start in range(0, {rate}*2, 1024):
-        count = min(1024, {rate}*2-start)
-        sys.stdout.buffer.write(b"".join(struct.pack("<hh", (i%1000)-500, (i%1000)-500) for i in range(start,start+count)))
-else:
-    raise SystemExit(2)
-""")
-    helper.chmod(0o755)

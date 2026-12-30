@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#ifndef _WIN32
 #include <sys/types.h>
+#endif
 
 namespace pc98 {
 // The renderer writes stereo PCM to an anonymous temporary file at full
@@ -28,8 +30,13 @@ private:
     void updateChild();
     void stopChild();
 
+#ifdef _WIN32
+    void *m_file = nullptr;
+    void *m_process = nullptr;
+#else
     int m_fd = -1;
     pid_t m_pid = -1;
+#endif
     std::int64_t m_position = 0;
     bool m_success = false;
 };

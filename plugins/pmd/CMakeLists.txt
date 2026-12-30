@@ -1,12 +1,11 @@
-find_package(Iconv REQUIRED)
 
 set(PMDWIN_DIR "${VENDOR}/pmdmini/src/pmdwin")
 
 add_library(pmd_native STATIC src/native-metadata.cpp)
 target_include_directories(pmd_native PUBLIC src)
-target_link_libraries(pmd_native PRIVATE Iconv::Iconv)
+target_link_libraries(pmd_native PRIVATE helper_platform)
 
-add_executable(qmmp-pmd-helper
+add_renderer(qmmp-pmd-helper
     src/pmd-helper.cpp
     ${PMDWIN_DIR}/opnaw.cpp
     ${PMDWIN_DIR}/p86drv.cpp
@@ -19,6 +18,9 @@ add_executable(qmmp-pmd-helper
     ${YMFM_DIR}/opna.cpp
     ${YMFM_DIR}/sjis2utf.cpp
 )
+if(WIN32)
+    target_compile_definitions(qmmp-pmd-helper PRIVATE UNICODE _UNICODE NOMINMAX)
+endif()
 target_include_directories(qmmp-pmd-helper PRIVATE "${PMDWIN_DIR}" "${YMFM_DIR}")
 target_link_libraries(qmmp-pmd-helper PRIVATE pmd_native ymfm_core m)
 
@@ -28,6 +30,9 @@ if(BUILD_QMMP_PLUGINS)
         src/pmd-metadata.cpp src/pmd-metadata.h
     )
     set_target_properties(pmd PROPERTIES AUTOMOC ON)
+    if(WIN32)
+        set_target_properties(pmd PROPERTIES PREFIX "")
+    endif()
     target_include_directories(pmd PRIVATE "${QMMP_INCLUDE_DIR}")
     target_compile_definitions(pmd PRIVATE PMD_PLUGIN_VERSION="${PROJECT_VERSION}")
     target_link_libraries(pmd PRIVATE pcm_cache album_metadata Qt6::Core Qt6::Widgets "${QMMP_LIBRARY}")
@@ -52,7 +57,7 @@ endif()
 
 if(BUILD_TESTING AND BUILD_QMMP_PLUGINS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    add_test(NAME pmd-plugin-smoke COMMAND "$<TARGET_FILE:plugin-smoke-test>" "$<TARGET_FILE:pmd>" pmd "$<TARGET_FILE:qmmp-pmd-helper>"
+    add_test(NAME pmd-plugin-smoke COMMAND "$<TARGET_FILE:plugin-smoke-test>" "$<TARGET_FILE:pmd>" pmd "$<TARGET_FILE:diagnostic-helper>"
         "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/diagnostic-fixture.py")
     set_tests_properties(pmd-plugin-smoke PROPERTIES TIMEOUT 30)
 endif()

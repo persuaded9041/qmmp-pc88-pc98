@@ -5,11 +5,14 @@
 #include "fmdriver/ppz8.h"
 #include "libopna/opna.h"
 #include "libopna/opnatimer.h"
+#include "helper-platform.h"
+#ifndef _WIN32
 #include <dirent.h>
+#include <strings.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 enum { RATE = 55467, RAM_BYTES = 262144, MAX_BANK = 64 * 1024 * 1024 };
 struct FmpEngine {
@@ -35,7 +38,7 @@ struct FmpEngine {
 
 static uint8_t *read_file(const char *path, size_t maximum, size_t *size)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = pc98_fopen(path, "rb");
     if (!f) return NULL;
     uint8_t *data = NULL;
     if (fseek(f, 0, SEEK_END)) goto end;
@@ -60,18 +63,35 @@ static char *join(const char *directory, const char *name)
     return p;
 }
 
+static size_t bounded_length(const char *text, size_t max)
+{
+    size_t n = 0;
+    while (n < max && text[n]) ++n;
+    return n;
+}
+static char *copy_string(const char *text, size_t n)
+{
+    char *out = malloc(n+1);
+    if (out) { memcpy(out, text, n); out[n] = 0; }
+    return out;
+}
+
 static char *directory_of(const char *path)
 {
     const char *slash = strrchr(path, '/');
-    if (!slash) return strdup(".");
-    if (slash == path) return strdup("/");
-    return strndup(path, (size_t)(slash-path));
+#ifdef _WIN32
+    const char *backslash = strrchr(path, '\\');
+    if (backslash && (!slash || backslash > slash)) slash = backslash;
+#endif
+    if (!slash) return copy_string(".", 1);
+    if (slash == path) return copy_string("/", 1);
+    return copy_string(path, (size_t)(slash-path));
 }
 
 static uint8_t *read_bank(const char *path, const char *bank, const char *extension, size_t *size)
 {
     char name[16] = {0};
-    size_t n = strnlen(bank, 8);
+    size_t n = bounded_length(bank, 8);
     while (n && bank[n-1] == ' ') --n;
     if (!n) return NULL;
     for (size_t i = 0; i < n; ++i)
@@ -79,9 +99,16 @@ static uint8_t *read_bank(const char *path, const char *bank, const char *extens
     snprintf(name, sizeof(name), "%.*s.%s", (int)n, bank, extension);
     char *directory = directory_of(path);
     if (!directory) return NULL;
+#ifdef _WIN32
+    char *utf8 = pc98_cp932_to_utf8(name, strlen(name));
+    char *full = utf8 ? join(directory, utf8) : NULL;
+    free(utf8);
+#else
     char *full = join(directory, name);
+#endif
     uint8_t *data = full ? read_file(full, MAX_BANK, size) : NULL;
     free(full);
+#ifndef _WIN32
     if (!data) {
         DIR *d = opendir(directory);
         if (d) {
@@ -96,6 +123,7 @@ static uint8_t *read_bank(const char *path, const char *bank, const char *extens
             closedir(d);
         }
     }
+#endif
     free(directory);
     return data;
 }
@@ -190,8 +218,8 @@ struct FmpEngine *fmp_engine_open(const char *path, const char *rom_dir, bool re
     if (ver > 0x69 || offset < minimum || !fmp_load(&e->driver, e->music, e->music_size)) goto error;
     size_t remaining = e->music_size - offset - 4;
     const char *start = (const char *)e->music + offset + 4;
-    e->text_size = strnlen(start, remaining);
-    e->text = strndup(start, e->text_size);
+    e->text_size = bounded_length(start, remaining);
+    e->text = copy_string(start, e->text_size);
     if (!e->text) goto error;
     ppz8_init(&e->ppz8, RATE, 0xa000);
     ppz8_set_interpolation(&e->ppz8, PPZ8_INTERP_SINC);

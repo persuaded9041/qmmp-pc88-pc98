@@ -127,7 +127,7 @@ for format in pmd fmp vgm; do
 done
 data="$HOME/.local/share/qmmp-pc88-pc98"
 helper_dir="$HOME/.local/libexec"
-mkdir -p "$data" "$helper_dir"
+mkdir -p "$data" "$helper_dir" "${XDG_DATA_HOME:-$HOME/.local/share}/qmmp-pc88-pc98/rom"
 for format in pmd fmp vgm; do
     install -m 755 "$bin_dir/qmmp-$format-helper" "$helper_dir/"
 done

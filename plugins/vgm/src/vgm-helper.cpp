@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "vgm-format.h"
+#include "helper-platform.h"
 #include "opn-renderer.h"
 #include "libopna/opna.h"
 #include <zlib.h>
@@ -27,7 +28,11 @@ uint32_t read32(const Bytes &data, size_t p)
 Bytes load(const char *path)
 {
     // gzread accepts both gzip and uncompressed files.
+#ifdef _WIN32
+    gzFile stream = gzopen_w(std::filesystem::u8path(path).c_str(), "rb");
+#else
     gzFile stream = gzopen(path, "rb");
+#endif
     if (!stream) fail("Cannot open file");
     Bytes data;
     std::array<unsigned char, 65536> buffer;
@@ -173,9 +178,10 @@ struct Song {
 
 void loadRhythm(opna &chip, const char *directory)
 {
-    const auto path = std::filesystem::path(directory)/"ym2608_adpcm_rom.bin";
+    const auto path = std::filesystem::u8path(directory)/"ym2608_adpcm_rom.bin";
     std::array<unsigned char,OPNA_ROM_SIZE> rom{};
-    FILE *file=std::fopen(path.c_str(),"rb");
+    const auto utf8 = path.u8string();
+    FILE *file=pc98_fopen(reinterpret_cast<const char *>(utf8.c_str()),"rb");
     if (file) {
         const auto count=std::fread(rom.data(),1,rom.size(),file);
         const auto extra=std::fgetc(file);
@@ -260,7 +266,7 @@ long number(const char *str,long low,long high)
 }
 }
 
-int main(int argc,char **argv)
+int pc98_helper_main(int argc,char **argv)
 {
     try {
         if (argc!=6) fail("Usage: qmmp-vgm-helper info|play FILE LOOPS ROM_DIRECTORY OFFSET_MS");

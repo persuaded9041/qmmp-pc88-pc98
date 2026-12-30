@@ -166,15 +166,16 @@ bool OPNA::LoadRhythmSample(const TCHAR* path)
 	filepath.Makepath_dir_filename(buf, path, _T("ym2608_adpcm_rom.bin"));
 	int32_t size = (int32_t)pfileio->GetFileSize(buf);
 	
-	if (size > 0 && pfileio->Open(buf, FileIO::flags_readonly)) {
-	
+	if (size == 0x2000 && pfileio->Open(buf, FileIO::flags_readonly)) {
 		std::vector<uint8_t> temp(size);
-		pfileio->Read(temp.data(), size);
+		const auto count = pfileio->Read(temp.data(), size);
 		pfileio->Close();
-		write_data(ymfm::ACCESS_ADPCM_A, 0, size, temp.data());
-		frhythm_adpcm_rom = true;
-		
-	} else {
+		if (count == size) {
+			write_data(ymfm::ACCESS_ADPCM_A, 0, size, temp.data());
+			frhythm_adpcm_rom = true;
+		}
+	}
+	if (!frhythm_adpcm_rom) {
 		static const TCHAR* rhythmname[6] =
 		{
 			_T("BD"), _T("SD"), _T("TOP"), _T("HH"), _T("TOM"), _T("RIM"),

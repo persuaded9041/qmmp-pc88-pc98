@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "fmp-metadata.h"
 #include "album-metadata.h"
+#include "plugin-platform.h"
 #include "fmp-protocol.h"
 
 #include <QDebug>
@@ -21,7 +22,7 @@ QString helperPath()
     const auto overridePath = qEnvironmentVariable("QMMP_FMP_HELPER");
     if (!overridePath.isEmpty())
         return overridePath;
-    return QDir::homePath() + QStringLiteral("/.local/libexec/qmmp-fmp-helper");
+    return pc98::helperExecutable(QStringLiteral("qmmp-fmp-helper"));
 }
 
 int loopCount()
@@ -32,10 +33,7 @@ int loopCount()
 
 QString rhythmDirectory()
 {
-    const auto directory = QSettings().value(
-        QStringLiteral("FMP/rhythm_dir"),
-        QDir::homePath() + QStringLiteral("/.local/share/qmmp-fmp/rom")).toString();
-    return QDir::cleanPath(directory);
+    return pc98::rhythmDirectory(QStringLiteral("FMP"));
 }
 
 bool debugEnabled()
@@ -76,6 +74,7 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
     file.close();
 
     QProcess process;
+    pc98::configureHelperProcess(process);
     if (debugEnabled())
         process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
     else

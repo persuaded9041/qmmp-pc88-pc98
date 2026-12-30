@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "vgm-metadata.h"
 #include "album-metadata.h"
+#include "plugin-platform.h"
 #include "vgm-format.h"
 
 #include <QDebug>
@@ -22,7 +23,7 @@ QString helperPath()
     const auto overridePath = qEnvironmentVariable("QMMP_VGM_HELPER");
     if (!overridePath.isEmpty())
         return overridePath;
-    return QDir::homePath() + QStringLiteral("/.local/libexec/qmmp-vgm-helper");
+    return pc98::helperExecutable(QStringLiteral("qmmp-vgm-helper"));
 }
 
 int loopCount()
@@ -33,16 +34,7 @@ int loopCount()
 
 QString rhythmDirectory()
 {
-    QSettings settings;
-    const auto configured = settings.value(QStringLiteral("VGM/rhythm_dir")).toString();
-    if (!configured.isEmpty()) return QDir::cleanPath(configured);
-    const auto home = QDir::homePath();
-    for (const auto &directory : {
-             settings.value(QStringLiteral("FMP/rhythm_dir"), home + QStringLiteral("/.local/share/qmmp-fmp/rom")).toString(),
-             home + QStringLiteral("/.local/share/qmmp-pmd/rom")})
-        if (QFileInfo::exists(QDir(directory).filePath(QStringLiteral("ym2608_adpcm_rom.bin"))))
-            return QDir::cleanPath(directory);
-    return home + QStringLiteral("/.local/share/qmmp-vgm/rom");
+    return pc98::rhythmDirectory(QStringLiteral("VGM"));
 }
 
 bool debugEnabled()
@@ -103,6 +95,7 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
     file.close();
 
     QProcess process;
+    pc98::configureHelperProcess(process);
     if (debugEnabled())
         process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
     else

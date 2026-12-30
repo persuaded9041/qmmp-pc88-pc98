@@ -12,6 +12,8 @@ Testing/
 *.a
 *.so
 *.so.*
+*.dll
+*.exe
 /qmmp-*-helper
 /pcm-cache-test
 /*-test

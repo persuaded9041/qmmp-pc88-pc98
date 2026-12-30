@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "vgm-factory.h"
+#include "rhythm-settings.h"
 #include "vgm-metadata.h"
 #include "vgm-format.h"
 #include "pcm-process.h"
@@ -74,15 +75,15 @@ private:
     {
         const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
         const auto directory = QDir(cacheRoot).filePath(QStringLiteral("vgm"));
-        const auto program = QFile::encodeName(helperPath()).toStdString();
+        const auto program = helperPath().toUtf8().toStdString();
         std::vector<std::string> args;
         for (const auto &argument : helperArguments(QStringLiteral("play"), m_path, m_loops, m_rom))
             args.push_back(argument.toUtf8().toStdString());
 
         if (!cacheRoot.isEmpty() && QDir().mkpath(directory) &&
-            m_pcm.start(program, args, QFile::encodeName(directory).toStdString(), debugEnabled()))
+            m_pcm.start(program, args, directory.toUtf8().toStdString(), debugEnabled()))
             return true;
-        return m_pcm.start(program, args, QFile::encodeName(QDir::tempPath()).toStdString(),
+        return m_pcm.start(program, args, QDir::tempPath().toUtf8().toStdString(),
                            debugEnabled());
     }
 
@@ -197,7 +198,7 @@ QDialog *VgmFactory::createSettings(QWidget *parent)
     count->setValue(loopCount());
     auto *rom = new QLineEdit(rhythmDirectory(), dialog);
     form->addRow(tr("Loop count"), count);
-    form->addRow(tr("OPNA rhythm ROM directory"), rom);
+    pc98::addRhythmSettings(form, rom, dialog, false);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     form->addRow(buttons);

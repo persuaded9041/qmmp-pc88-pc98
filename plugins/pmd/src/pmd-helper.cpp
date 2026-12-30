@@ -2,6 +2,7 @@
 #include "native-metadata.h"
 #include "pmd-protocol.h"
 #include "pmd-playback.h"
+#include "helper-platform.h"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +16,13 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <filesystem>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 #include "pmdwincore.h"
 #undef min
@@ -52,7 +59,7 @@ struct Request
 
 bool looksPmd(const std::string &path)
 {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    std::ifstream file(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
     const auto length = file.tellg();
     if (length < minFileSize || length >= maxFileSize)
         return false;
@@ -89,16 +96,21 @@ bool parseRequest(int argc, char **argv, Request &request)
            looksPmd(request.file);
 }
 
-std::vector<char> mutableCString(const std::string &text)
+std::vector<TCHAR> mutableCString(const std::string &text)
 {
-    std::vector<char> result(text.begin(), text.end());
+#ifdef _WIN32
+    const auto path = std::filesystem::u8path(text).make_preferred().wstring();
+    std::vector<TCHAR> result(path.begin(), path.end());
+#else
+    std::vector<TCHAR> result(text.begin(), text.end());
+#endif
     result.push_back(0);
     return result;
 }
 
 int writeMetadata(FILE *output, const std::string &path, int64_t total, int32_t loop)
 {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
     if (!file)
         return DecodeFailed;
 
@@ -118,7 +130,7 @@ int writeMetadata(FILE *output, const std::string &path, int64_t total, int32_t 
     return std::fflush(output) == 0 ? Success : OutputFailed;
 }
 
-int renderAudio(FILE *output, PMDWIN &engine, char *path, const PlaybackTiming &timing,
+int renderAudio(FILE *output, PMDWIN &engine, TCHAR *path, const PlaybackTiming &timing,
                 int64_t offset)
 {
     const int result = engine.music_load(path);
@@ -206,13 +218,27 @@ int renderAudio(FILE *output, PMDWIN &engine, char *path, const PlaybackTiming &
 }
 }
 
-int main(int argc, char **argv)
+int pc98_helper_main(int argc, char **argv)
 {
     Request request;
     if (!parseRequest(argc, argv, request))
         return InvalidArguments;
 
     // PMDWin writes diagnostics to stdout. Reserve the original stdout for the protocol.
+#ifdef _WIN32
+    const int outputFd = _dup(_fileno(stdout));
+    if (outputFd < 0) return OutputFailed;
+    if (_dup2(_fileno(stderr), _fileno(stdout)) < 0) {
+        _close(outputFd);
+        return OutputFailed;
+    }
+    if (_setmode(outputFd, _O_BINARY) < 0) {
+        _close(outputFd);
+        return OutputFailed;
+    }
+    FILE *stream = _fdopen(outputFd, "wb");
+    if (!stream) { _close(outputFd); return OutputFailed; }
+#else
     const int outputFd = dup(STDOUT_FILENO);
     if (outputFd < 0)
         return OutputFailed;
@@ -225,6 +251,7 @@ int main(int argc, char **argv)
         close(outputFd);
         return OutputFailed;
     }
+#endif
     std::unique_ptr<FILE, FileCloser> output(stream);
 
     auto path = mutableCString(request.file);

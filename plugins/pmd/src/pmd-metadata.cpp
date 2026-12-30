@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "pmd-metadata.h"
 #include "album-metadata.h"
+#include "plugin-platform.h"
 #include "pmd-protocol.h"
 
 #include <QDebug>
@@ -21,7 +22,7 @@ QString helperPath()
     const auto overridePath = qEnvironmentVariable("QMMP_PMD_HELPER");
     if (!overridePath.isEmpty())
         return overridePath;
-    return QDir::homePath() + QStringLiteral("/.local/libexec/qmmp-pmd-helper");
+    return pc98::helperExecutable(QStringLiteral("qmmp-pmd-helper"));
 }
 
 int loopCount()
@@ -32,10 +33,7 @@ int loopCount()
 
 QString rhythmDirectory()
 {
-    const auto directory = QSettings().value(
-        QStringLiteral("PMD/rhythm_dir"),
-        QDir::homePath() + QStringLiteral("/.local/share/qmmp-pmd/rom")).toString();
-    return QDir::cleanPath(directory);
+    return pc98::rhythmDirectory(QStringLiteral("PMD"));
 }
 
 bool debugEnabled()
@@ -78,6 +76,7 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
     file.close();
 
     QProcess process;
+    pc98::configureHelperProcess(process);
     if (debugEnabled())
         process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
     else

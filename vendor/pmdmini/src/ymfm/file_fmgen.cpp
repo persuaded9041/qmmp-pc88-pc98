@@ -385,7 +385,7 @@ TCHAR* FilePath::CharToTCHAR(TCHAR *dest, const char *src)
 #endif
 	
 #ifdef _UNICODE
-	MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, src, -1, reinterpret_cast<LPWSTR>(dest), std::strlen(src));
+	MultiByteToWideChar(932, 0, src, -1, reinterpret_cast<LPWSTR>(dest), int(std::strlen(src) + 1));
 	return dest;
 #endif
 #endif
@@ -408,7 +408,7 @@ TCHAR* FilePath::CharToTCHARn(TCHAR *dest, const char *src, size_t count)
 	
 #ifdef _UNICODE
 	Clear(dest, count);
-	MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, src, -1, reinterpret_cast<LPWSTR>(dest), count);
+	MultiByteToWideChar(932, 0, src, -1, reinterpret_cast<LPWSTR>(dest), int(count));
 	return dest;
 #endif
 #endif

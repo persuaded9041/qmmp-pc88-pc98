@@ -7,7 +7,13 @@
 #include <filesystem>
 #include <string>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace {
 constexpr int chunk = 16384;
@@ -47,6 +53,9 @@ void verify(pc98::PcmProcess &pcm, int offset)
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    check(_setmode(_fileno(stdout), _O_BINARY) >= 0, "binary stdout failed");
+#endif
     if (argc > 1) {
         const std::string mode(argv[1]);
         if (mode == "--producer") return produce();
@@ -58,12 +67,23 @@ int main(int argc, char **argv)
         return 2;
     }
 
+#ifdef _WIN32
+    const auto tempRoot = std::filesystem::temp_directory_path();
+    wchar_t file[MAX_PATH]{};
+    check(GetTempFileNameW(tempRoot.c_str(), L"qmp", 0, file) != 0, "temporary name failed");
+    check(DeleteFileW(file) && CreateDirectoryW(file, nullptr), "temporary directory failed");
+    const auto encoded = std::filesystem::path(file).u8string();
+    const std::string temp(reinterpret_cast<const char *>(encoded.data()), encoded.size());
+#else
     char temp[] = "/tmp/qmmp-pc88-pc98-test-XXXXXX";
     check(::mkdtemp(temp) != nullptr, "mkdtemp failed");
+#endif
     const auto executable = std::filesystem::absolute(argv[0]).string();
     pc98::PcmProcess pcm;
     check(pcm.start(executable, {"--producer"}, temp, true), "start failed");
-    check(std::filesystem::is_empty(temp), "cache file is visible");
+#ifndef _WIN32
+    check(std::filesystem::is_empty(std::filesystem::u8path(temp)), "cache file is visible");
+#endif
     verify(pcm, 0);
     verify(pcm, 3 * chunk);
     verify(pcm, 4096);
@@ -79,8 +99,8 @@ int main(int argc, char **argv)
     check(pcm.read(frame, sizeof frame) == -1, "child failure ignored");
     check(pcm.start(executable, {"--slow"}, temp, true), "slow launch failed");
     pcm.close();
-    check(!pcm.start("/no/such/qmmp-pc88-pc98-helper", {}, temp, false), "missing helper accepted");
-    check(std::filesystem::is_empty(temp), "cache left on disk");
-    std::filesystem::remove(temp);
+    check(!pcm.start(std::filesystem::u8path(temp).string() + "/missing-helper.exe", {}, temp, false), "missing helper accepted");
+    check(std::filesystem::is_empty(std::filesystem::u8path(temp)), "cache left on disk");
+    std::filesystem::remove(std::filesystem::u8path(temp));
     return 0;
 }

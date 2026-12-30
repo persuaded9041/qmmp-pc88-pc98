@@ -3,12 +3,11 @@
 #include "fmp-engine.h"
 #include "fmp-playback.h"
 #include <errno.h>
-#include <iconv.h>
+#include "helper-platform.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 enum { RATE = 55467, BLOCK = 4096, MAX_MS = 1800000 };
 static bool number(const char *text, long min, long max, long *result)
@@ -24,8 +23,7 @@ static bool number(const char *text, long min, long max, long *result)
 static char *utf8_comment(const char *src, size_t length)
 {
     char *clean = calloc(length+1, 1);
-    char *out = calloc(length*4+8, 1);
-    if (!clean || !out) { free(clean); free(out); return NULL; }
+    if (!clean) return NULL;
     size_t n = 0;
     for (size_t i = 0; i < length; ++i) {
         const unsigned char c = src[i];
@@ -39,17 +37,9 @@ static char *utf8_comment(const char *src, size_t length)
             clean[n++] = '\n';
         } else if (c == '\n' || c == '\t' || c >= 32) clean[n++] = (char)c;
     }
-    iconv_t cd = iconv_open("UTF-8", "CP932");
-    if (cd == (iconv_t)-1) { free(clean); free(out); return NULL; }
-    char *in = clean, *dest = out;
-    size_t left = n, available = length*4+7;
-    while (left && available) {
-        if (iconv(cd, &in, &left, &dest, &available) != (size_t)-1) break;
-        if (errno != EILSEQ && errno != EINVAL) break;
-        ++in; --left; *dest++ = '?'; --available;
-    }
-    *dest = '\0';
-    iconv_close(cd); free(clean); return out;
+    char *out = pc98_cp932_to_utf8(clean, n);
+    free(clean);
+    return out;
 }
 
 static int print_info(struct FmpEngine *engine, const struct FmpTiming *timing)
@@ -73,7 +63,7 @@ static int print_info(struct FmpEngine *engine, const struct FmpTiming *timing)
     return ok < 0 || fflush(stdout) ? 5 : 0;
 }
 
-int main(int argc, char **argv)
+int pc98_helper_main(int argc, char **argv)
 {
     long loops, offset;
     if (argc != 6 || (strcmp(argv[1],"info") && strcmp(argv[1],"play")) ||

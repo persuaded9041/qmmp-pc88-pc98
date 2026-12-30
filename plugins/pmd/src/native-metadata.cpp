@@ -4,7 +4,8 @@
 
 #include <cerrno>
 #include <cstring>
-#include <iconv.h>
+#include "helper-platform.h"
+#include <cstdlib>
 
 namespace pmd {
 namespace {
@@ -14,32 +15,10 @@ constexpr unsigned tonePointerOffset = 0x18;
 
 std::string toUtf8(const char *text, size_t length)
 {
-    size_t remaining = length;
-    iconv_t converter = iconv_open("UTF-8", "CP932");
-    if (converter == (iconv_t)-1)
-        return {};
-
-    std::string output(length * 4 + 8, '\0');
-    char *source = const_cast<char *>(text);
-    char *destination = output.data();
-    size_t available = output.size();
-
-    while (remaining) {
-        if (iconv(converter, &source, &remaining, &destination, &available) != (size_t)-1)
-            break;
-        if (errno != EILSEQ && errno != EINVAL)
-            break;
-
-        ++source;
-        --remaining;
-        if (available) {
-            *destination++ = '?';
-            --available;
-        }
-    }
-
-    iconv_close(converter);
-    output.resize(output.size() - available);
+    char *converted = pc98_cp932_to_utf8(text, length);
+    if (!converted) return {};
+    std::string output(converted);
+    std::free(converted);
 
     // Keep each field on one line in the helper protocol.
     for (char &character : output)
