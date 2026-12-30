@@ -214,7 +214,7 @@ QDialog *VgmFactory::createSettings(QWidget *parent)
 void VgmFactory::showAbout(QWidget *parent)
 {
     QMessageBox::about(parent, tr("VGM for Qmmp"),
-        tr("VGM for Qmmp %1 — 98fmplayer / ymfm, GD3 and JSON metadata. GPL-2.0.")
+        tr("VGM for Qmmp %1 — 98fmplayer / ymfm, GD3 and JSON metadata. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
             .arg(QStringLiteral(VGM_PLUGIN_VERSION)));
 }
 

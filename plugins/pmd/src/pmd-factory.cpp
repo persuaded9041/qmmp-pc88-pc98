@@ -205,7 +205,7 @@ QDialog *PmdFactory::createSettings(QWidget *parent)
 void PmdFactory::showAbout(QWidget *parent)
 {
     QMessageBox::about(parent, tr("PMD for Qmmp"),
-        tr("PMD for Qmmp %1 — PMDWin / ymfm, fast seeking, native and JSON metadata. GPL-2.0.")
+        tr("PMD for Qmmp %1 — PMDWin / ymfm, fast seeking, native and JSON metadata. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
             .arg(QStringLiteral(PMD_PLUGIN_VERSION)));
 }
 

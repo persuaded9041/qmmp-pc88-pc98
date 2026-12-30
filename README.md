@@ -71,8 +71,10 @@ bash scripts/package-release.sh ubuntu26.04
 
 CMake options `ENABLE_PMD`, `ENABLE_FMP`, `ENABLE_VGM` control individual
 decoders; `BUILD_QMMP_PLUGINS=OFF` builds renderer helpers only.
-GitHub Actions tests six Linux targets and publishes all packages and checksums
+GitHub Actions tests five Linux targets and publishes all packages and checksums
 on a matching `v<version>` tag.
+
+This project was developed with the assistance of ChatGPT (OpenAI) and tested and validated by its maintainer.
 
 ## License
 

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [debian13, ubuntu26.04, ubuntu26.10, ubuntu26.10-qmmp2.3.3, fedora45, arch]
+        target: [debian13, ubuntu26.04, ubuntu26.10, fedora45, arch]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

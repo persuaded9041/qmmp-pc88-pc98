@@ -206,7 +206,7 @@ QDialog *FmpFactory::createSettings(QWidget *parent)
 void FmpFactory::showAbout(QWidget *parent)
 {
     QMessageBox::about(parent, tr("FMP for Qmmp"),
-        tr("FMP for Qmmp %1 — 98fmplayer, native and JSON metadata. GPL-2.0.")
+        tr("FMP for Qmmp %1 — 98fmplayer, native and JSON metadata. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
             .arg(QStringLiteral(FMP_PLUGIN_VERSION)));
 }
 
