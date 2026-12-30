@@ -27,7 +27,7 @@ endif()
 find_package(ZLIB REQUIRED)
 set(VGM_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../vgm/src")
 add_library(msb MODULE
-    src/msb-factory.cpp src/msb-factory.h src/msb-capture.cpp
+    src/msb-factory.cpp src/msb-factory.h src/msb-capture.cpp src/msb-driver-location.cpp
     "${VGM_SRC}/vgm-metadata.cpp")
 set_target_properties(msb PROPERTIES AUTOMOC ON)
 if(WIN32)
@@ -39,6 +39,10 @@ target_link_libraries(msb PRIVATE pcm_cache album_metadata Qt6::Core Qt6::Widget
     Threads::Threads ZLIB::ZLIB "${QMMP_LIBRARY}")
 add_dependencies(msb qmmp-vgm-helper qmmp-msb-helper)
 if(BUILD_TESTING)
+    add_executable(msb-driver-location-test tests/driver-location-test.cpp src/msb-driver-location.cpp)
+    target_include_directories(msb-driver-location-test PRIVATE src)
+    target_link_libraries(msb-driver-location-test PRIVATE Qt6::Core)
+    add_test(NAME msb-driver-location COMMAND "$<TARGET_FILE:msb-driver-location-test>")
     add_executable(msb-smoke-test tests/smoke-test.cpp)
     target_include_directories(msb-smoke-test PRIVATE "${QMMP_INCLUDE_DIR}")
     target_link_libraries(msb-smoke-test PRIVATE Qt6::Core Qt6::Widgets "${QMMP_LIBRARY}")

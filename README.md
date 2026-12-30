@@ -59,12 +59,15 @@ Unicorn installation is required.
 ## MBMUSic (MSB)
 
 Supply the original compatible `MBMUS.COM` driver (revision 1.02a; tested with
-the S-variant tracks from C'est La Vie). Place it beside the tracks, in their
-`driver/` subdirectory, or in the shared MSB data folder:
+the S-variant tracks from C'est La Vie). The decoder searches beside each track,
+then in its immediate subdirectories (starting with `driver/`). If no compatible
+driver is found, it searches the **MBMUS.COM directory** configured in the MSB
+plugin settings. The default shared directory is:
 
 - Linux: `~/.local/share/qmmp-pc88-pc98/msb/`
 - Windows: `%LOCALAPPDATA%/qmmp-pc88-pc98/msb/`
 
+The settings dialog reports whether the selected folder contains a compatible driver.
 No driver or music is included. The decoder captures the driver's YM2608
 register writes in a local cache. Fast playlist loading adds uncached tracks
 immediately and prepares them in the background; durations appear when played

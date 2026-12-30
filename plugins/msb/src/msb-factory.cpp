@@ -3,6 +3,7 @@
 #include "rhythm-settings.h"
 #include "vgm-metadata.h"
 #include "msb-capture.h"
+#include "msb-driver-location.h"
 #include "vgm-format.h"
 #include "pcm-process.h"
 
@@ -15,6 +16,10 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QFormLayout>
 #include <QLineEdit>
@@ -275,14 +280,42 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
     fastPlaylist->setToolTip(tr("Add uncached tracks immediately and prepare them in the background. "
                                 "Their durations are available when played or reloaded."));
     form->addRow(tr("Fast playlist loading"), fastPlaylist);
+    auto *driverDir = new QLineEdit(msb::driverDirectory(), dialog);
+    auto *driverRow = new QWidget(dialog);
+    auto *driverLayout = new QHBoxLayout(driverRow);
+    driverLayout->setContentsMargins(0, 0, 0, 0);
+    driverLayout->addWidget(driverDir);
+    auto *browseDriver = new QPushButton(tr("Browse..."), driverRow);
+    driverLayout->addWidget(browseDriver);
+    form->addRow(tr("MBMUS.COM directory"), driverRow);
+    auto *driverHint = new QLabel(dialog);
+    driverHint->setWordWrap(true);
+    form->addRow(driverHint);
+    const auto refreshDriver = [driverDir, driverHint] {
+        const auto selected = driverDir->text().trimmed();
+        const auto directory = selected.isEmpty() ? msb::defaultDriverDirectory() : selected;
+        const auto valid = !msb::compatibleDriverInDirectory(directory).isEmpty();
+        driverHint->setText(tr("The track folder and its immediate subfolders take priority. "
+                              "Otherwise, this directory is searched for MBMUS.COM (revision 1.02a).") +
+                            QStringLiteral("\n") +
+                            (valid ? tr("Compatible driver found.") : tr("Driver not found or incompatible.")));
+    };
+    QObject::connect(driverDir, &QLineEdit::textChanged, dialog, refreshDriver);
+    QObject::connect(browseDriver, &QPushButton::clicked, dialog, [dialog, driverDir] {
+        const auto directory = QFileDialog::getExistingDirectory(dialog,
+            tr("Select MBMUS.COM directory"), driverDir->text());
+        if (!directory.isEmpty()) driverDir->setText(directory);
+    });
+    refreshDriver();
     pc98::addRhythmSettings(form, rom, dialog, false);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, engine, fmGain, ssgGain, fastPlaylist]() {
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, engine, fmGain, ssgGain, fastPlaylist, driverDir]() {
         QSettings settings;
         settings.setValue(QStringLiteral("MSB/loops"), count->value());
         settings.setValue(QStringLiteral("MSB/rhythm_dir"), rom->text().trimmed());
+        settings.setValue(QStringLiteral("MSB/driver_dir"), driverDir->text().trimmed());
         settings.setValue(QStringLiteral("MSB/engine"), engine->currentData());
         settings.setValue(QStringLiteral("MSB/fm_gain_db"), fmGain->value());
         settings.setValue(QStringLiteral("MSB/ssg_gain_db"), ssgGain->value());
