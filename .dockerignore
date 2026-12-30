@@ -1,0 +1,11 @@
+.git
+build
+build-*
+cmake-build-*
+dist
+__pycache__
+**/__pycache__
+*.tar.gz
+*.zip
+*.pcm
+*.bin
