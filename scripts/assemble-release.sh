@@ -12,8 +12,8 @@ windows=( *.zip )
 sha256sum --check "${checks[@]}"
 sha256sum "${archives[@]}" "${windows[@]}" > SHA256SUMS
 {
-    printf 'Linux x86_64: extract the matching .tar.gz archive and run `bash install.sh --system`.\n'
-    printf 'Windows x86_64: extract the .zip archive and merge its bin and lib directories into the matching Qmmp installation while Qmmp is closed.\n'
+    printf 'Linux x86_64: install Python 3 with venv support, extract the matching .tar.gz archive and run `bash install.sh --system` (or use `--without-msb` to skip MSB).\n'
+    printf 'Windows x86_64: extract the .zip archive and merge its bin and lib directories into the matching Qmmp installation while Qmmp is closed. For MSB, install Python 3.12 x64 and run `setup-msb.ps1`.\n'
     printf 'For other ABI targets, build the accompanying source archive locally.\n\n'
     printf '| Distribution | Qmmp | Qt |\n|---|---|---|\n'
     for m in "${manifests[@]}"; do

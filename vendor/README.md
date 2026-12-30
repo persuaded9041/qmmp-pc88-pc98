@@ -5,5 +5,8 @@
 - [98fmplayer](https://github.com/myon98/98fmplayer), Takamichi Horikawa, BSD-2-Clause: FMP sequencing, PPZ8 and libopna, revision `4fa914e4b2b994cb3ccf92d571a20a7cdf1fe36a`. The identical libopna sources are shared by FMP and VGM. See `98fmplayer/LICENSE`.
 - [Qmmp 2.3.3](https://qmmp.ylsoftware.com/): GPL-2.0-or-later API headers from the upstream source archive; see `qmmp-2.3.3/COPYING` and `qmmp-2.3.3/AUTHORS`. The suite links to the installed Qmmp library.
 
+- [Unicorn](https://github.com/unicorn-engine/unicorn), GPL-2.0: optional runtime dependency for MSB, pinned to version 2.1.4 and installed separately through Python. It is not bundled.
+- MBMUSic 1.02a: the decoder runs the user's own compatible driver; no driver binary is distributed.
+
 Original notices are retained. The suite's adapter code is GPL-2.0-only.
 No music, ROM or sample bank is included.

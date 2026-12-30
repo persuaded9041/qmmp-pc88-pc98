@@ -9,16 +9,16 @@ dependencies)
         ubuntu|debian)
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            packages=(build-essential cmake pkg-config ca-certificates python3 qt6-base-dev binutils zlib1g-dev qmmp)
+            packages=(build-essential cmake pkg-config ca-certificates python3 python3-venv qt6-base-dev binutils zlib1g-dev qmmp)
             apt-get install -y --no-install-recommends "${packages[@]}"
             rm -rf /var/lib/apt/lists/*
             ;;
         fedora)
-            dnf -y install gcc-c++ cmake make pkgconf-pkg-config python3 qt6-qtbase-devel qmmp qmmp-devel binutils zlib-devel
+            dnf -y install gcc-c++ cmake make pkgconf-pkg-config python3 python3-pip qt6-qtbase-devel qmmp qmmp-devel binutils zlib-devel
             dnf clean all
             ;;
         arch)
-            pacman -Syu --noconfirm --needed base-devel cmake pkgconf python qt6-base qmmp zlib
+            pacman -Syu --noconfirm --needed base-devel cmake pkgconf python python-pip qt6-base qmmp zlib
             pacman -Scc --noconfirm
             ;;
         *) echo "Unsupported build distribution: $ID" >&2; exit 1 ;;
@@ -42,14 +42,17 @@ build)
     printf '%s\n' "$actual"
     [[ "$(awk '/^QMMP version:/ {print $3; exit}' <<<"$actual")" == "$qmmp_version" ]]
     [[ "$(awk '/^Using Qt version:/ {print $NF; exit}' <<<"$actual")" == "$qt_version" ]]
+    python3 -m venv /tmp/msb-ci
+    /tmp/msb-ci/bin/python -m pip install --disable-pip-version-check -r plugins/msb/requirements.txt
     cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_QMMP_PLUGINS=ON \
-        -DBUILD_TESTING=ON -DCMAKE_SKIP_RPATH=ON \
+        -DBUILD_TESTING=ON -DCMAKE_SKIP_RPATH=ON -DENABLE_MSB=ON \
+        -DPython3_EXECUTABLE=/tmp/msb-ci/bin/python \
         -DQMMP_LIBRARY="$library" -DQMMP_INCLUDE_DIR="$headers"
     cmake --build /build --parallel "$jobs"
     export LD_LIBRARY_PATH="$(dirname "$library")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export QT_QPA_PLATFORM=offscreen
     ctest --test-dir /build --output-on-failure
-    for module in libpmd.so libfmp.so libvgmopna.so; do
+    for module in libpmd.so libfmp.so libvgmopna.so libmsb.so; do
         readelf -d "/build/$module" | grep -F 'Shared library: [libqmmp.so.2]'
         ldd -r "/build/$module" > /tmp/link-check.txt
         cat /tmp/link-check.txt
@@ -60,7 +63,9 @@ build)
     if [[ "$ID" == arch ]]; then VERSION_ID=rolling; fi
     version="$(sed -nE 's/^project\(qmmp_pc88_pc98 VERSION ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CMakeLists.txt)"
     mkdir -p /artifacts/licenses
-    cp /build/{libpmd.so,libfmp.so,libvgmopna.so,qmmp-pmd-helper,qmmp-fmp-helper,qmmp-vgm-helper} install.sh README.md COPYING /artifacts/
+    cp /build/{libpmd.so,libfmp.so,libvgmopna.so,libmsb.so,qmmp-pmd-helper,qmmp-fmp-helper,qmmp-vgm-helper} install.sh README.md COPYING /artifacts/
+    cp plugins/msb/scripts/msb-capture.py /artifacts/msb-capture.py
+    cp plugins/msb/requirements.txt /artifacts/msb-requirements.txt
     cp vendor/README.md /artifacts/licenses/README.md
     cp vendor/pmdmini/LICENSE.md /artifacts/licenses/pmdmini-LICENSE.md
     cp vendor/pmdmini/src/ymfm/LICENSE /artifacts/licenses/ymfm-LICENSE

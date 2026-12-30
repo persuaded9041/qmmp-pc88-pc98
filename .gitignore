@@ -42,3 +42,6 @@ __pycache__/
 *.[pP][pP][cC]
 *.[pP][pP][zZ]
 *.bin
+
+*.[mM][sS][bB]
+[mM][bB][mM][uU][sS].[cC][oO][mM]

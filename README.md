@@ -1,6 +1,6 @@
 # qmmp-pc88-pc98
 
-Three independent input decoders for Qmmp 2.2–2.4 / Qt 6 on Linux
+Independent input decoders for Qmmp 2.2–2.4 / Qt 6 on Linux
 and Qmmp 2.4.3 x64 on Windows.
 
 | Decoder | Files | Engine |
@@ -8,6 +8,7 @@ and Qmmp 2.4.3 x64 on Windows.
 | PMD | `.m`, `.m2` | PMDWin / ymfm |
 | FMP | `.opi`, `.ovi`, `.ozi`, `.fmp` | 98fmplayer |
 | VGM | `.vgm`, `.vgz` (single-chip YM2203 or YM2608) | ymfm / libopna |
+| MSB | `.msb` (MBMUSic 1.02a) | MBMUSic / Unicorn / ymfm or libopna |
 
 Native FM/SSG playback, sample banks where supported, stereo PCM, cached
 seeking, native metadata and loop-aware five-second fades.
@@ -19,12 +20,13 @@ seeking, native metadata and loop-aware five-second fades.
 Download the matching Linux x86_64 binary from Releases (Debian 13, Ubuntu
 26.04/26.10, Fedora 45 or Arch Linux), or build from source with CMake 3.20+,
 a C11/C++20 toolchain, matching Qmmp and Qt 6 development headers, zlib
-development files and Python 3. Qmmp 2.3.3 headers are bundled.
+development files. MSB also requires Python 3 with venv and pip support.
+Qmmp 2.3.3 headers are bundled.
 
 On Debian/Ubuntu, source build dependencies:
 
 ```sh
-sudo apt install build-essential cmake qt6-base-dev zlib1g-dev python3
+sudo apt install build-essential cmake qt6-base-dev zlib1g-dev python3 python3-venv
 ```
 
 From the extracted package:
@@ -33,8 +35,10 @@ From the extracted package:
 bash install.sh --system
 ```
 
-Close Qmmp before installation and restart afterward. The existing PMD, FMP
-and VGM plugin files are replaced in place; settings and music are unchanged.
+The installer prepares the MSB Python environment with Unicorn; use
+`--without-msb` to skip installing that decoder and its runtime. Close Qmmp
+before installation and restart afterward. Existing plugin files are replaced
+in place; settings and music are unchanged.
 For an isolated installation, omit `--system` and launch
 `~/.local/bin/qmmp-pc88-pc98`.
 
@@ -47,6 +51,32 @@ Download the Windows x64 ZIP from Releases for the official Qmmp 2.4.3
 installer (Qt 6.11.3 / MinGW 13.1.0). Close Qmmp, extract the package and
 merge its `bin` and `lib` directories into the Qmmp installation. Restart Qmmp
 and enable the desired input decoders. No additional Qt DLLs are needed.
+
+For MSB, install 64-bit Python 3.12 with the Python launcher, then run
+`setup-msb.ps1` from the extracted ZIP (with `msb-requirements.txt` beside it):
+
+```powershell
+powershell -ExecutionPolicy RemoteSigned -File .\setup-msb.ps1
+```
+
+This creates a per-user Unicorn environment. The other decoders do not need it.
+
+## MBMUSic (MSB)
+
+Supply the original compatible `MBMUS.COM` driver (revision 1.02a; tested with
+the S-variant tracks from C'est La Vie). Place it beside the tracks, in their
+`driver/` subdirectory, or in the shared MSB data folder:
+
+- Linux: `~/.local/share/qmmp-pc88-pc98/msb/`
+- Windows: `%LOCALAPPDATA%/qmmp-pc88-pc98/msb/`
+
+No driver or music is included. The decoder captures the driver's YM2608
+register writes in a local cache. Fast playlist loading adds uncached tracks
+immediately and prepares them in the background; durations appear when played
+or reloaded. Disable it in the MSB settings to obtain all durations on import.
+The default engine is ymfm with both gains at 0 dB; libopna is also available.
+Other driver revisions and external PCM banks are not supported. Loop
+boundaries are inferred from the primary FM channel.
 
 ## YM2608 hardware percussion
 
@@ -61,10 +91,10 @@ The shared default folder is:
 - Windows: `%LOCALAPPDATA%/qmmp-pc88-pc98/rom/`
 
 Create the folder if needed and copy the ROM there. In Qmmp, open
-**Settings → Plugins → Input**, select PMD, FMP or VGM, then open its settings.
+**Settings → Plugins → Input**, select PMD, FMP, VGM or MSB, then open its settings.
 Use **Browse...** to choose the folder containing the ROM (not the ROM file).
 The dialog reports whether a file of the expected size is present.
-Use the same folder for all three decoders, and restart playback after changing
+Use the same folder for all four decoders, and restart playback after changing
 the setting. Existing explicit settings and detected legacy ROM folders are
 preserved. PMD also supports the original `2608_*.WAV` rhythm sample set.
 
@@ -99,8 +129,10 @@ ctest --test-dir build --output-on-failure
 bash scripts/package-release.sh ubuntu26.04
 ```
 
-CMake options `ENABLE_PMD`, `ENABLE_FMP`, `ENABLE_VGM` control individual
-decoders; `BUILD_QMMP_PLUGINS=OFF` builds renderer helpers only.
+CMake options `ENABLE_PMD`, `ENABLE_FMP`, `ENABLE_VGM`, `ENABLE_MSB` control individual
+decoders (MSB requires VGM); `BUILD_QMMP_PLUGINS=OFF` builds renderer helpers only.
+Install `plugins/msb/requirements.txt` into the Python environment used by CTest
+for the MSB protocol test.
 GitHub Actions builds and tests five Linux targets and Windows x64.
 A matching `v<version>` tag publishes all six binary packages, the source
 archive and SHA-256 checksums.

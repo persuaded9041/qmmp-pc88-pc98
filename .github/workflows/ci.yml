@@ -45,6 +45,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+
       - name: Build, test and package Qmmp 2.4.3 for Windows
         shell: pwsh
         run: ./scripts/build-windows.ps1

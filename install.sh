@@ -5,11 +5,17 @@ set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
 
 system_install=false
-case "${1:-}" in
-    --system) system_install=true; shift ;;
-    --help|-h) echo "Usage: bash install.sh [--system]"; exit 0 ;;
-esac
-[[ $# == 0 ]] || die "Usage: bash install.sh [--system]"
+enable_msb=ON
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --system) system_install=true ;;
+        --with-msb) enable_msb=ON ;;
+        --without-msb) enable_msb=OFF ;;
+        --help|-h) echo "Usage: bash install.sh [--system] [--without-msb]"; exit 0 ;;
+        *) die "Usage: bash install.sh [--system] [--without-msb]" ;;
+    esac
+    shift
+done
 cd "$(dirname "$(realpath "$0")")"
 
 for tool in ldd awk install; do
@@ -50,11 +56,33 @@ fi
 echo "Qmmp library: $qmmp_library"
 echo "Qmmp plugins: $plugins"
 
+prepare_msb_runtime() {
+    command -v python3 >/dev/null || die "Install Python 3 and python3-venv."
+    msb_data="${XDG_DATA_HOME:-$HOME/.local/share}/qmmp-pc88-pc98/msb"
+    mkdir -p "$msb_data"
+    if [[ -f BUILD-INFO.txt ]]; then
+        msb_script="$PWD/msb-capture.py"
+        msb_requirements="$PWD/msb-requirements.txt"
+    else
+        msb_script="$PWD/plugins/msb/scripts/msb-capture.py"
+        msb_requirements="$PWD/plugins/msb/requirements.txt"
+    fi
+    [[ -s "$msb_script" && -s "$msb_requirements" ]] || die "Incomplete MSB runtime files"
+    if [[ ! -x "$msb_data/venv/bin/python" ]]; then
+        python3 -m venv "$msb_data/venv"
+    fi
+    if ! "$msb_data/venv/bin/python" -c 'import unicorn; assert unicorn.__version__ == "2.1.4"' >/dev/null 2>&1; then
+        "$msb_data/venv/bin/python" -m pip install --disable-pip-version-check -r "$msb_requirements"
+    fi
+}
+
 if [[ -f BUILD-INFO.txt ]]; then
     # Read the manifest as data; do not execute it.
     manifest() { awk -F= -v key="$1" '$1 == key {print substr($0,length(key)+2); exit}' BUILD-INFO.txt; }
     cat BUILD-INFO.txt
-    for module in libpmd.so libfmp.so libvgmopna.so; do
+    binary_modules=(libpmd.so libfmp.so libvgmopna.so)
+    if [[ "$enable_msb" == ON ]]; then binary_modules+=(libmsb.so); fi
+    for module in "${binary_modules[@]}"; do
         [[ -s "$module" ]] || die "Incomplete binary package: $module"
     done
     for format in pmd fmp vgm; do
@@ -79,7 +107,8 @@ if [[ -f BUILD-INFO.txt ]]; then
     qt_core="$(awk '$1 ~ /^libQt6Core\.so/ && $2 == "=>" && !found {print $3; found=1}' <<<"$deps")"
     libpaths="$(dirname "$qmmp_library")"
     [[ -z "$qt_core" ]] || libpaths="$libpaths:$(dirname "$qt_core")"
-    for binary in "$bin_dir"/{libpmd.so,libfmp.so,libvgmopna.so,qmmp-pmd-helper,qmmp-fmp-helper,qmmp-vgm-helper}; do
+    for binary in "${binary_modules[@]}" qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper; do
+        binary="$bin_dir/$binary"
         if ! report="$(LD_LIBRARY_PATH="$libpaths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd -r "$binary" 2>&1)" ||
             grep -Eq 'not found|undefined symbol' <<<"$report"; then
             printf '%s\n' "$report" >&2
@@ -112,14 +141,23 @@ else
     fi
     [[ -n "$headers" && "$(header_version "$headers" || true)" == "$qmmp_version" ]] ||
         die "Matching Qmmp $qmmp_version headers not found. Set QMMP_INCLUDE_DIR (the parent of qmmp/)."
-    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_QMMP_PLUGINS=ON -DENABLE_PMD=ON -DENABLE_FMP=ON -DENABLE_VGM=ON \
-        -DQMMP_LIBRARY="$qmmp_library" -DQMMP_INCLUDE_DIR="$headers"
+    msb_cmake_args=()
+    if [[ "$enable_msb" == ON ]]; then
+        prepare_msb_runtime
+        msb_cmake_args+=("-DPython3_EXECUTABLE=$msb_data/venv/bin/python")
+    fi
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_QMMP_PLUGINS=ON -DENABLE_PMD=ON -DENABLE_FMP=ON -DENABLE_VGM=ON -DENABLE_MSB="$enable_msb" \
+        -DQMMP_LIBRARY="$qmmp_library" -DQMMP_INCLUDE_DIR="$headers" "${msb_cmake_args[@]}"
     cmake --build build --parallel "${JOBS:-2}"
     bin_dir="$PWD/build"
 fi
 
 # Validate the complete suite before installing anything.
-for module in libpmd.so libfmp.so libvgmopna.so; do
+modules=(libpmd.so libfmp.so libvgmopna.so)
+if [[ "$enable_msb" == ON ]]; then
+    modules+=(libmsb.so)
+fi
+for module in "${modules[@]}"; do
     [[ -s "$bin_dir/$module" ]] || die "Missing built module: $module"
 done
 for format in pmd fmp vgm; do
@@ -127,9 +165,19 @@ for format in pmd fmp vgm; do
 done
 data="$HOME/.local/share/qmmp-pc88-pc98"
 helper_dir="$HOME/.local/libexec"
+if [[ "$enable_msb" == ON && -f BUILD-INFO.txt ]]; then
+    prepare_msb_runtime
+fi
 mkdir -p "$data" "$helper_dir" "${XDG_DATA_HOME:-$HOME/.local/share}/qmmp-pc88-pc98/rom"
 for format in pmd fmp vgm; do
     install -m 755 "$bin_dir/qmmp-$format-helper" "$helper_dir/"
+done
+if [[ "$enable_msb" == ON ]]; then
+    install -m 755 "$msb_script" "$helper_dir/msb-capture.py"
+fi
+module_paths=()
+for module in "${modules[@]}"; do
+    module_paths+=("$bin_dir/$module")
 done
 if [[ -d licenses ]]; then
     mkdir -p "$data/licenses"
@@ -137,8 +185,12 @@ if [[ -d licenses ]]; then
 fi
 
 if "$system_install"; then
-    sudo install -m 755 "$bin_dir"/{libpmd.so,libfmp.so,libvgmopna.so} "$plugins/Input/"
-    echo "Installed PMD, FMP and VGM decoders. Restart Qmmp."
+    sudo install -m 755 "${module_paths[@]}" "$plugins/Input/"
+    if [[ "$enable_msb" == ON ]]; then
+        echo "Installed PMD, FMP, VGM and MSB decoders. Restart Qmmp."
+    else
+        echo "Installed PMD, FMP and VGM decoders. Restart Qmmp."
+    fi
     exit 0
 fi
 
@@ -152,10 +204,13 @@ for item in "$plugins"/*; do
     ln -s "$item" "$tree/$(basename "$item")"
 done
 for item in "$plugins/Input"/*; do
-    case "$(basename "$item")" in libpmd.so|libfmp.so|libvgmopna.so) continue ;; esac
+    case "$(basename "$item")" in
+        libpmd.so|libfmp.so|libvgmopna.so) continue ;;
+        libmsb.so) if [[ "$enable_msb" == ON ]]; then continue; fi ;;
+    esac
     ln -s "$item" "$tree/Input/$(basename "$item")"
 done
-install -m 755 "$bin_dir"/{libpmd.so,libfmp.so,libvgmopna.so} "$tree/Input/"
+install -m 755 "${module_paths[@]}" "$tree/Input/"
 
 launcher="$HOME/.local/bin/qmmp-pc88-pc98"
 temporary="$(mktemp "$HOME/.local/bin/.qmmp-pc88-pc98.XXXXXXXX")"

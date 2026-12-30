@@ -2,6 +2,7 @@
 """Exercise VGM parsing, timing, metadata, gzip and fading with generated test tones."""
 import array
 import gzip
+import math
 from pathlib import Path
 import struct
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 
 HELPER = Path(sys.argv[1]).resolve()
 
-def fixture(looping, opn=False):
+def fixture(looping, opn=False, fm_only=False, retrigger=False):
     header = bytearray(0x100)
     header[:4] = b"Vgm "
     def put(offset, value):
@@ -21,8 +22,22 @@ def fixture(looping, opn=False):
     command = 0x55 if opn else 0x56
     # A single constant SSG test tone, not a musical sequence.
     init = bytes([command,0,0xF0, command,1,1, command,7,0x3e, command,8,12])
+    if fm_only:
+        assert not opn
+        # A sustained FM sine using one carrier of algorithm 7.
+        registers = [(0x29, 0x80), (0x07, 0x3f), (0xb0, 7), (0xb4, 0xc0)]
+        for slot in (0, 4, 8, 12):
+            registers += [(0x30+slot, 1), (0x40+slot, 24 if slot == 0 else 127),
+                          (0x50+slot, 31), (0x60+slot, 0), (0x70+slot, 0),
+                          (0x80+slot, 15)]
+        if retrigger:
+            # Rapidly decaying diagnostic pulse, to detect missing attacks.
+            registers += [(0x60, 31), (0x70, 31), (0x80, 0xff)]
+        registers += [(0xa4, 0x22), (0xa0, 0x69), (0x28, 0xf0)]
+        init = bytes(x for reg,value in registers for x in (command,reg,value))
     wait = bytes([0x61]) + struct.pack("<H",44100)
-    body = init + wait + wait + b"\x66"
+    repeat = bytes([command,0x28,0x00, command,0x28,0xf0]) if retrigger else b""
+    body = init + wait + repeat + wait + b"\x66"
     if looping:
         put(0x1c, len(header)+len(init)-0x1c)
         put(0x20,88200)
@@ -34,8 +49,8 @@ def fixture(looping, opn=False):
     put(4,len(header)+len(body)+len(tags)-4)
     return bytes(header)+body+tags
 
-def run(mode,path,loops=1,offset=0):
-    return subprocess.check_output([HELPER,mode,path,str(loops),"",str(offset)],
+def run(mode,path,loops=1,offset=0,extra=()):
+    return subprocess.check_output([HELPER,mode,path,str(loops),"",str(offset),*extra],
                                    stderr=subprocess.DEVNULL,timeout=20)
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -77,6 +92,37 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert pcm[-4:]==bytes(4)
             else:
                 assert pcm==run("play",plain,4)
+    # MSB uses the same timing and fade contract, with selectable YM2608 cores.
+    def rms(pcm):
+        samples = array.array("h", pcm)
+        return math.sqrt(sum(x*x for x in samples)/len(samples))
+    for fm_only in (False, True):
+        plain.write_bytes(fixture(False, fm_only=fm_only))
+        assert run("play-msb", plain, extra=("libopna","0","0")) == run("play", plain)
+        for engine in ("libopna", "ymfm"):
+            flat = run("play-msb", plain, extra=(engine,"0","0"))
+            assert len(flat) == 2*55467*4 and rms(flat) > 5
+            active = (engine,"-6","0") if fm_only else (engine,"0","-6")
+            inactive = (engine,"0","-6") if fm_only else (engine,"-6","0")
+            assert 0.48 < rms(run("play-msb", plain, extra=active))/rms(flat) < 0.52
+            assert run("play-msb", plain, extra=inactive) == flat
+            assert run("play-msb", plain, offset=1000, extra=(engine,"0","0")) == flat[55467*4:]
+    # Same-timestamp OFF/ON must restart a decayed FM envelope.
+    plain.write_bytes(fixture(False, fm_only=True, retrigger=True))
+    for engine in ("libopna", "ymfm"):
+        pcm = run("play-msb", plain, extra=(engine,"0","0"))
+        start, window = 55467*4, 55467*4//20
+        window -= window % 4
+        first = rms(pcm[:window])
+        second = rms(pcm[start:start+window])
+        assert first > 10 and second > first*0.8, (engine, first, second)
+    plain.write_bytes(fixture(True))
+    faded = run("play-msb", plain, extra=("ymfm","0","0"))
+    assert len(faded) == 7*55467*4 and faded[-4:] == bytes(4)
+    reference = run("play-msb", plain, loops=4, extra=("ymfm","0","0"))
+    assert faded[:2*55467*4] == reference[:2*55467*4]
+    for args in (("bad","0","0"),("ymfm","25","0"),("libopna","0","-25")):
+        assert subprocess.run([HELPER,"play-msb",plain,"1","","0",*args],capture_output=True).returncode
     # Reject truncated input and unsupported register commands.
     broken=bytearray(fixture(False))
     broken[0x100]=0x52

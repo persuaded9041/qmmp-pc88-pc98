@@ -82,11 +82,15 @@ Run 'cmake.exe' @('--build', $ZlibBuild, '--target', 'zlibstatic', '--parallel',
 Copy-Item (Join-Path $ZlibSource 'zlib.h'), (Join-Path $ZlibBuild 'zconf.h') $ZlibInclude
 $ZlibLibrary = @(Get-ChildItem $ZlibBuild -Recurse -File -Filter 'libzlibstatic.a')
 if ($ZlibLibrary.Count -ne 1) { throw 'Static zlib library not found' }
+$PythonEnv = Join-Path $Work 'msb-venv'
+Run 'python.exe' @('-m', 'venv', $PythonEnv)
+$Python = Join-Path $PythonEnv 'Scripts/python.exe'
+Run $Python @('-m', 'pip', 'install', '--disable-pip-version-check', '-r', (Join-Path $Root 'plugins/msb/requirements.txt'))
 $Build = Join-Path $Work 'build'
 if (Test-Path $Build) { Remove-Item -Recurse -Force $Build }
 
 Run 'cmake.exe' @('-S', $Root, '-B', $Build, '-G', 'Ninja',
-     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DBUILD_QMMP_PLUGINS=ON',
+     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DBUILD_QMMP_PLUGINS=ON', '-DENABLE_MSB=ON', "-DPython3_EXECUTABLE=$Python",
     "-DCMAKE_C_COMPILER=$CCompiler", "-DZLIB_INCLUDE_DIR=$ZlibInclude",
     "-DZLIB_LIBRARY=$($ZlibLibrary[0].FullName)", '-DZLIB_USE_STATIC_LIBS=ON',
     "-DCMAKE_CXX_COMPILER=$($Compiler[0].FullName)", "-DCMAKE_PREFIX_PATH=$QtPrefix",
@@ -96,7 +100,7 @@ Run 'cmake.exe' @('--build', $Build, '--parallel', '4')
 $env:PATH = "$PlayerBin;$OriginalPath"
 Run 'ctest.exe' @('--test-dir', $Build, '--output-on-failure')
 $Objdump = Join-Path $CompilerBin 'objdump.exe'
-$Modules = @('pmd.dll', 'fmp.dll', 'vgmopna.dll')
+$Modules = @('pmd.dll', 'fmp.dll', 'vgmopna.dll', 'msb.dll')
 $Helpers = @('qmmp-pmd-helper.exe', 'qmmp-fmp-helper.exe', 'qmmp-vgm-helper.exe')
 foreach ($Binary in ($Modules + $Helpers)) {
     $Imports = & $Objdump '-p' (Join-Path $Build $Binary)
@@ -126,6 +130,9 @@ New-Item -ItemType Directory -Force $InputDir, $BinDir, $Licenses | Out-Null
 foreach ($Binary in $Modules) { Copy-Item (Join-Path $Build $Binary) $InputDir }
 foreach ($Binary in $Helpers) { Copy-Item (Join-Path $Build $Binary) $BinDir }
 Copy-Item README.md, COPYING $Package
+Copy-Item plugins/msb/scripts/msb-capture.py $BinDir
+Copy-Item plugins/msb/requirements.txt (Join-Path $Package 'msb-requirements.txt')
+Copy-Item scripts/setup-msb.ps1 $Package
 Copy-Item vendor/README.md (Join-Path $Licenses 'README.md')
 Copy-Item vendor/pmdmini/LICENSE.md (Join-Path $Licenses 'pmdmini-LICENSE.md')
 Copy-Item vendor/pmdmini/src/ymfm/LICENSE (Join-Path $Licenses 'ymfm-LICENSE')
