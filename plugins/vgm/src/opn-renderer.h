@@ -27,12 +27,11 @@ private:
     double m_previousOutput = 0;
 };
 
-// Alternative YM2608 engine. FM/ADPCM and SSG are exposed as separate buses
-// so that the board's analogue balance can be adjusted independently.
+// YM2608 renderer for MBMUSic captures.
 class OpnaRenderer final : private ymfm::ymfm_interface
 {
 public:
-    OpnaRenderer(uint32_t clock, double fmGain, double ssgGain);
+    explicit OpnaRenderer(uint32_t clock);
     void write(unsigned reg, unsigned value);
     void mix(int16_t *stereo, unsigned frames);
     void loadRom(const uint8_t *data);
@@ -52,7 +51,7 @@ private:
     std::array<uint8_t,8> m_keyOffMask{};
     std::array<uint8_t,8> m_pendingKeyOn{};
     ymfm::ym2608 m_chip;
-    double m_fmGain, m_ssgGain, m_dcCoefficient;
+    double m_dcCoefficient;
     double m_previousInput = 0, m_previousOutput = 0;
 };
 }

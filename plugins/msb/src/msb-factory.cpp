@@ -8,14 +8,11 @@
 #include "pcm-process.h"
 
 #include <QDebug>
-#include <QComboBox>
-#include <QCheckBox>
 #include <QMutexLocker>
 #include <QRunnable>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -30,22 +27,6 @@
 
 namespace {
 using namespace vgm;
-
-QString engineSetting()
-{
-    return QSettings().value(QStringLiteral("MSB/engine")).toString() == QStringLiteral("libopna")
-        ? QStringLiteral("libopna") : QStringLiteral("ymfm");
-}
-
-bool fastPlaylistLoading()
-{
-    return QSettings().value(QStringLiteral("MSB/fast_playlist"), true).toBool();
-}
-
-int gainSetting(const QString &key)
-{
-    return qBound(minGainDb, QSettings().value(key, 0).toInt(), maxGainDb);
-}
 
 class DecoderMsb final : public Decoder
 {
@@ -103,10 +84,7 @@ private:
         const auto directory = QDir(cacheRoot).filePath(QStringLiteral("msb-pcm"));
         const auto program = helperPath().toUtf8().toStdString();
         std::vector<std::string> args;
-        auto arguments = helperArguments(QStringLiteral("play-msb"), m_renderPath, m_loops, m_rom);
-        arguments << engineSetting()
-                  << QString::number(gainSetting(QStringLiteral("MSB/fm_gain_db")))
-                  << QString::number(gainSetting(QStringLiteral("MSB/ssg_gain_db")));
+        const auto arguments = helperArguments(QStringLiteral("play-msb"), m_renderPath, m_loops, m_rom);
         for (const auto &argument : arguments)
             args.push_back(argument.toUtf8().toStdString());
 
@@ -220,7 +198,7 @@ pc98::TrackList MsbFactory::createPlayList(const QString &path, TrackInfo::Parts
     TrackMetadata metadata;
     QString pendingCacheKey;
     if (!msb::probe(path, msb::loopCount(), msb::rhythmDirectory(), metadata, nullptr,
-                    fastPlaylistLoading() ? &pendingCacheKey : nullptr))
+                    &pendingCacheKey))
         return {};
     if (!pendingCacheKey.isEmpty()) scheduleCapture(path, pendingCacheKey);
 
@@ -256,30 +234,6 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
     count->setValue(msb::loopCount());
     auto *rom = new QLineEdit(msb::rhythmDirectory(), dialog);
     form->addRow(tr("Loop count"), count);
-    auto *engine = new QComboBox(dialog);
-    engine->addItem(QStringLiteral("ymfm (Aaron Giles)"), QStringLiteral("ymfm"));
-    engine->addItem(QStringLiteral("libopna (98fmplayer)"), QStringLiteral("libopna"));
-    engine->setCurrentIndex(engine->findData(engineSetting()));
-    form->addRow(tr("Emulation engine"), engine);
-
-    const auto gain = [&](const QString &label, const QString &key) {
-        auto *box = new QSpinBox(dialog);
-        box->setRange(minGainDb, maxGainDb);
-        box->setSuffix(QStringLiteral(" dB"));
-        box->setValue(gainSetting(key));
-        form->addRow(label, box);
-        return box;
-    };
-    auto *fmGain = gain(tr("FM gain"), QStringLiteral("MSB/fm_gain_db"));
-    auto *ssgGain = gain(tr("SSG gain"), QStringLiteral("MSB/ssg_gain_db"));
-    fmGain->setToolTip(tr("Also affects the YM2608 ADPCM output."));
-    ssgGain->setToolTip(tr("Adjusts the three square-wave/noise channels. High gains may clip."));
-    engine->setToolTip(tr("Changes take effect when the track is reopened."));
-    auto *fastPlaylist = new QCheckBox(dialog);
-    fastPlaylist->setChecked(fastPlaylistLoading());
-    fastPlaylist->setToolTip(tr("Add uncached tracks immediately and prepare them in the background. "
-                                "Their durations are available when played or reloaded."));
-    form->addRow(tr("Fast playlist loading"), fastPlaylist);
     auto *driverDir = new QLineEdit(msb::driverDirectory(), dialog);
     auto *driverRow = new QWidget(dialog);
     auto *driverLayout = new QHBoxLayout(driverRow);
@@ -311,15 +265,11 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, engine, fmGain, ssgGain, fastPlaylist, driverDir]() {
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, driverDir]() {
         QSettings settings;
         settings.setValue(QStringLiteral("MSB/loops"), count->value());
         settings.setValue(QStringLiteral("MSB/rhythm_dir"), rom->text().trimmed());
         settings.setValue(QStringLiteral("MSB/driver_dir"), driverDir->text().trimmed());
-        settings.setValue(QStringLiteral("MSB/engine"), engine->currentData());
-        settings.setValue(QStringLiteral("MSB/fm_gain_db"), fmGain->value());
-        settings.setValue(QStringLiteral("MSB/ssg_gain_db"), ssgGain->value());
-        settings.setValue(QStringLiteral("MSB/fast_playlist"), fastPlaylist->isChecked());
         dialog->accept();
     });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
@@ -329,7 +279,7 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
 void MsbFactory::showAbout(QWidget *parent)
 {
     QMessageBox::about(parent, tr("MBMUSic for Qmmp"),
-        tr("MBMUSic for Qmmp %1 — original driver via Unicorn, OPNA rendering via libopna or ymfm. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
+        tr("MBMUSic for Qmmp %1 — original driver via Unicorn, OPNA rendering via ymfm. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
             .arg(QStringLiteral(MSB_PLUGIN_VERSION)));
 }
 

@@ -55,8 +55,8 @@ void OpnRenderer::mix(int16_t *stereo, unsigned frames)
     }
 }
 
-OpnaRenderer::OpnaRenderer(uint32_t clock, double fmGain, double ssgGain)
-    : m_chip(*this), m_fmGain(fmGain), m_ssgGain(ssgGain),
+OpnaRenderer::OpnaRenderer(uint32_t clock)
+    : m_chip(*this),
       m_dcCoefficient(std::exp(-2.0 * 3.141592653589793 * 20.0 / (clock / 144.0)))
 {
     m_chip.set_fidelity(ymfm::OPN_FIDELITY_MIN);
@@ -160,9 +160,8 @@ void OpnaRenderer::mix(int16_t *stereo, unsigned frames)
         const double output = input - m_previousInput + m_dcCoefficient * m_previousOutput;
         m_previousInput = input;
         m_previousOutput = output;
-        const double psg = output * m_ssgGain;
-        stereo[2*i] = int16_t(std::clamp(left / 3.0 * m_fmGain + psg, -32768.0, 32767.0));
-        stereo[2*i+1] = int16_t(std::clamp(right / 3.0 * m_fmGain + psg, -32768.0, 32767.0));
+        stereo[2*i] = int16_t(std::clamp(left / 3.0 + output, -32768.0, 32767.0));
+        stereo[2*i+1] = int16_t(std::clamp(right / 3.0 + output, -32768.0, 32767.0));
     }
 }
 }

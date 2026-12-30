@@ -7,7 +7,6 @@ namespace vgm {
 inline constexpr uint32_t vgmRate = 44100;
 inline constexpr int channels = 2, bitsPerSample = 16, bytesPerFrame = 4;
 inline constexpr int defaultLoops = 1, minLoops = 1, maxLoops = 10;
-inline constexpr int minGainDb = -24, maxGainDb = 24;
 inline constexpr int maxDurationMs = 30 * 60 * 1000;
 inline constexpr size_t maxFileSize = 128u * 1024 * 1024;
 

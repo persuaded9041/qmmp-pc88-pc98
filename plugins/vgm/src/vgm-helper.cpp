@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
-#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -204,21 +203,18 @@ void info(const Song &song, int loops)
         if (std::fwrite(tag.c_str(),1,tag.size()+1,stdout)!=tag.size()+1) fail("Write failed");
 }
 
-// Keep normal VGM playback unchanged. The alternate mixer is selected only
-// by MSB's explicit playback command.
+// MBMUSic uses ymfm for YM2608; ordinary VGM uses libopna.
 void play(const Song &song, int loops, const char *romDir, unsigned offset,
-          bool useYmfm = false, int fmDb = 0, int ssgDb = 0)
+          bool useYmfm = false)
 {
     std::unique_ptr<opna> chip;
     std::unique_ptr<OpnRenderer> opn;
     std::unique_ptr<OpnaRenderer> ymfmOpna;
-    const auto fmGain = std::pow(10.0, fmDb / 20.0);
-    const auto ssgGain = std::pow(10.0, ssgDb / 20.0);
     std::unique_ptr<std::array<unsigned char,OPNA_ADPCM_RAM_SIZE>> ram;
     if (song.chip == Chip::OPN) {
         opn=std::make_unique<OpnRenderer>(song.clock);
     } else if (useYmfm) {
-        ymfmOpna=std::make_unique<OpnaRenderer>(song.clock,fmGain,ssgGain);
+        ymfmOpna=std::make_unique<OpnaRenderer>(song.clock);
         std::array<unsigned char,OPNA_ROM_SIZE> rom{};
         if (readRhythm(rom,romDir)) ymfmOpna->loadRom(rom.data());
     } else {
@@ -234,7 +230,7 @@ void play(const Song &song, int loops, const char *romDir, unsigned offset,
     if (skip>=end) return;
     uint64_t ticks=0, pos=0;
     size_t index=0;
-    std::array<int16_t,4096*2> pcm, ssg;
+    std::array<int16_t,4096*2> pcm;
     while (pos<end) {
         const auto &event=song.events[index++];
         switch (event.kind) {
@@ -259,17 +255,7 @@ void play(const Song &song, int loops, const char *romDir, unsigned offset,
                 std::fill_n(pcm.data(),n*2,0);
                 if (opn) opn->mix(pcm.data(),n);
                 else if (ymfmOpna) ymfmOpna->mix(pcm.data(),n);
-                else if (!fmDb && !ssgDb) opna_mix(chip.get(),pcm.data(),n);
-                else {
-                    std::fill_n(ssg.data(),n*2,0);
-                    opna_fm_mix(&chip->fm,pcm.data(),n,nullptr,0);
-                    opna_ssg_mix_55466(&chip->ssg,&chip->resampler,ssg.data(),n,nullptr,0);
-                    // Apply the FM/ADPCM gain to the digital bus, then mix SSG.
-                    opna_drum_mix(&chip->drum,pcm.data(),n);
-                    opna_adpcm_mix(&chip->adpcm,pcm.data(),n);
-                    for (unsigned i=0;i<n*2;++i)
-                        pcm[i]=int16_t(std::clamp(pcm[i]*fmGain+ssg[i]*ssgGain,-32768.0,32767.0));
-                }
+                else opna_mix(chip.get(),pcm.data(),n);
                 const auto first=unsigned(std::min<uint64_t>(n,skip>pos ? skip-pos : 0));
                 if (song.loopTicks && pos+n>fade)
                     for (unsigned i=first;i<n;++i)
@@ -295,18 +281,14 @@ long number(const char *str,long low,long high)
 int pc98_helper_main(int argc,char **argv)
 {
     try {
-        const bool msbMode = argc == 9 && !std::strcmp(argv[1],"play-msb");
-        if (argc!=6 && !msbMode)
-            fail("Usage: qmmp-vgm-helper info|play FILE LOOPS ROM_DIRECTORY OFFSET_MS; play-msb also takes ENGINE FM_DB SSG_DB");
+        if (argc != 6)
+            fail("Usage: qmmp-vgm-helper info|play|play-msb FILE LOOPS ROM_DIRECTORY OFFSET_MS");
         const int loops=int(number(argv[3],vgm::minLoops,vgm::maxLoops));
         const auto offset=unsigned(number(argv[5],0,vgm::maxDurationMs));
         const Song song(argv[2]);
-        if (msbMode) {
+        if (!std::strcmp(argv[1],"play-msb")) {
             if (song.chip != Chip::OPNA) fail("MSB playback requires YM2608");
-            const bool ymfmEngine = !std::strcmp(argv[6],"ymfm");
-            if (!ymfmEngine && std::strcmp(argv[6],"libopna")) fail("Invalid MSB engine");
-            play(song,loops,argv[4],offset,ymfmEngine,
-                 int(number(argv[7],minGainDb,maxGainDb)),int(number(argv[8],minGainDb,maxGainDb)));
+            play(song,loops,argv[4],offset,true);
         } else if (!std::strcmp(argv[1],"info")) info(song,loops);
         else if (!std::strcmp(argv[1],"play")) play(song,loops,argv[4],offset);
         else fail("Unknown mode");

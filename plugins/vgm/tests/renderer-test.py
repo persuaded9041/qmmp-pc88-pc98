@@ -49,8 +49,8 @@ def fixture(looping, opn=False, fm_only=False, retrigger=False):
     put(4,len(header)+len(body)+len(tags)-4)
     return bytes(header)+body+tags
 
-def run(mode,path,loops=1,offset=0,extra=()):
-    return subprocess.check_output([HELPER,mode,path,str(loops),"",str(offset),*extra],
+def run(mode,path,loops=1,offset=0,rom_dir=""):
+    return subprocess.check_output([HELPER,mode,path,str(loops),rom_dir,str(offset)],
                                    stderr=subprocess.DEVNULL,timeout=20)
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -92,37 +92,49 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert pcm[-4:]==bytes(4)
             else:
                 assert pcm==run("play",plain,4)
-    # MSB uses the same timing and fade contract, with selectable YM2608 cores.
+    # MBMUSic renders YM2608 through ymfm.
     def rms(pcm):
         samples = array.array("h", pcm)
         return math.sqrt(sum(x*x for x in samples)/len(samples))
     for fm_only in (False, True):
         plain.write_bytes(fixture(False, fm_only=fm_only))
-        assert run("play-msb", plain, extra=("libopna","0","0")) == run("play", plain)
-        for engine in ("libopna", "ymfm"):
-            flat = run("play-msb", plain, extra=(engine,"0","0"))
-            assert len(flat) == 2*55467*4 and rms(flat) > 5
-            active = (engine,"-6","0") if fm_only else (engine,"0","-6")
-            inactive = (engine,"0","-6") if fm_only else (engine,"-6","0")
-            assert 0.48 < rms(run("play-msb", plain, extra=active))/rms(flat) < 0.52
-            assert run("play-msb", plain, extra=inactive) == flat
-            assert run("play-msb", plain, offset=1000, extra=(engine,"0","0")) == flat[55467*4:]
+        pcm = run("play-msb", plain)
+        assert len(pcm) == 2*55467*4 and rms(pcm) > 5
+        assert run("play-msb", plain, offset=1000) == pcm[55467*4:]
     # Same-timestamp OFF/ON must restart a decayed FM envelope.
     plain.write_bytes(fixture(False, fm_only=True, retrigger=True))
-    for engine in ("libopna", "ymfm"):
-        pcm = run("play-msb", plain, extra=(engine,"0","0"))
-        start, window = 55467*4, 55467*4//20
-        window -= window % 4
-        first = rms(pcm[:window])
-        second = rms(pcm[start:start+window])
-        assert first > 10 and second > first*0.8, (engine, first, second)
+    pcm = run("play-msb", plain)
+    start, window = 55467*4, 55467*4//20
+    window -= window % 4
+    first = rms(pcm[:window])
+    second = rms(pcm[start:start+window])
+    assert first > 10 and second > first*0.8, (first, second)
     plain.write_bytes(fixture(True))
-    faded = run("play-msb", plain, extra=("ymfm","0","0"))
+    faded = run("play-msb", plain)
     assert len(faded) == 7*55467*4 and faded[-4:] == bytes(4)
-    reference = run("play-msb", plain, loops=4, extra=("ymfm","0","0"))
+    reference = run("play-msb", plain, loops=4)
     assert faded[:2*55467*4] == reference[:2*55467*4]
-    for args in (("bad","0","0"),("ymfm","25","0"),("libopna","0","-25")):
-        assert subprocess.run([HELPER,"play-msb",plain,"1","","0",*args],capture_output=True).returncode
+
+    # Diagnostic rhythm-only VGM and synthetic ADPCM bytes, not a hardware ROM.
+    header = bytearray(0x100)
+    header[:4] = b"Vgm "
+    struct.pack_into("<I", header, 8, 0x171)
+    struct.pack_into("<I", header, 0x34, 0x100-0x34)
+    struct.pack_into("<I", header, 0x48, 7987200)
+    struct.pack_into("<I", header, 0x18, 44100)
+    body = bytes.fromhex("56 11 3f 56 18 df 56 10 01 61 44 ac 66")
+    struct.pack_into("<I", header, 4, len(header)+len(body)-4)
+    plain.write_bytes(header+body)
+    rom_dir = folder/"rhythm"
+    rom_dir.mkdir()
+    silent = run("play-msb", plain, rom_dir=rom_dir)
+    assert len(silent) == 55467*4 and not any(silent)
+    rom = rom_dir/"ym2608_adpcm_rom.bin"
+    rom.write_bytes(bytes([0x17, 0x98, 0x73, 0x20])*2048)
+    rhythm = run("play-msb", plain, rom_dir=rom_dir)
+    assert len(rhythm) == len(silent) and rms(rhythm) > 5
+    rom.write_bytes(b"invalid")
+    assert run("play-msb", plain, rom_dir=rom_dir) == silent
     # Reject truncated input and unsupported register commands.
     broken=bytearray(fixture(False))
     broken[0x100]=0x52

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <qmmp/decoderfactory.h>
-#include <QCoreApplication>
+#include <QApplication>
+#include <QDialog>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QBuffer>
 #include <QFile>
 #include <QElapsedTimer>
@@ -26,7 +31,7 @@ template<class T> void clearTracks(QList<T> &items)
 
 int main(int argc, char **argv)
 {
-    QCoreApplication app(argc, argv);
+    QApplication app(argc, argv);
     if (argc < 3) {
         qCritical("Usage: msb-smoke-test libmsb.so qmmp-vgm-helper [track.msb [other tracks...]]");
         return 1;
@@ -62,6 +67,14 @@ int main(int argc, char **argv)
             return 20;
         }
     }
+    // The settings dialog exposes only loop count and the two resource directories.
+    {
+        std::unique_ptr<QDialog> dialog(factory->createSettings(nullptr));
+        if (!dialog || dialog->findChildren<QLineEdit *>().size() != 3 ||
+            dialog->findChildren<QSpinBox *>().size() != 1 ||
+            !dialog->findChildren<QCheckBox *>().isEmpty() ||
+            !dialog->findChildren<QComboBox *>().isEmpty()) return 21;
+    }
     // The distributed test requires no proprietary driver or music.
     if (path.isEmpty()) return 0;
     QFile file(path);
@@ -86,65 +99,34 @@ int main(int argc, char **argv)
     }
     qInfo() << "Uncached playlist entries:" << argc - 3 << "in" << timer.elapsed() << "ms";
 
-    // Full-duration mode must wait for the background capture (if active).
-    QSettings settings;
-    settings.setValue(QStringLiteral("MSB/fast_playlist"), false);
-    settings.sync();
-    tracks = factory->createPlayList(path, TrackInfo::AllParts, nullptr);
-    if (tracks.size() != 1) { clearTracks(tracks); return 7; }
-    const auto duration = track(tracks.first()).duration();
-    const auto title = track(tracks.first()).value(Qmmp::TITLE);
-    qInfo() << "Title:" << title << "Duration:" << duration << "ms"
-            << "Album:" << track(tracks.first()).value(Qmmp::ALBUM)
-            << "Track:" << track(tracks.first()).value(Qmmp::TRACK);
-    clearTracks(tracks);
-    if (duration <= 100 || coldTitle != title) return 8;
-
-    // Fast loading also reports the known duration for cached tracks.
-    settings.remove(QStringLiteral("MSB/fast_playlist"));
-    settings.sync();
+    // Playback waits for a complete capture; subsequent imports use its duration.
+    std::unique_ptr<Decoder> decoder(factory->create(path, nullptr));
+    if (!decoder || !decoder->initialize()) return 9;
+    const auto duration = decoder->totalTime();
+    if (duration <= 100) return 8;
     timer.restart();
     tracks = factory->createPlayList(path, TrackInfo::AllParts, nullptr);
-    if (tracks.size() != 1 || track(tracks.first()).duration() != duration) {
+    if (tracks.size() != 1 || track(tracks.first()).duration() != duration ||
+        track(tracks.first()).value(Qmmp::TITLE) != coldTitle) {
         clearTracks(tracks);
         return 16;
     }
-    qInfo() << "Cached playlist entry:" << timer.elapsed() << "ms";
+    qInfo() << "Title:" << coldTitle << "Duration:" << duration << "ms"
+            << "Cached playlist entry:" << timer.elapsed() << "ms";
     clearTracks(tracks);
     const auto position = qMin<qint64>(5000, duration/4);
-    std::array<unsigned char, 4096> baseline{}, ymfmPcm{};
-    for (const auto &engine : {QStringLiteral("libopna"), QStringLiteral("ymfm"), QString()}) {
-        QSettings settings;
-        if (engine.isEmpty()) settings.remove(QStringLiteral("MSB/engine"));
-        else settings.setValue(QStringLiteral("MSB/engine"), engine);
-        settings.sync();
-        std::unique_ptr<Decoder> decoder(factory->create(path, nullptr));
-        if (!decoder || !decoder->initialize() || decoder->totalTime() != duration) return 9;
-        std::array<unsigned char, 4096> first{}, second{};
-        decoder->seek(position);
-        if (decoder->read(first.data(), first.size()) != qint64(first.size())) return 10;
-        if (std::all_of(first.begin(), first.end(), [](unsigned char x) {return x == 0;})) return 11;
-        decoder->seek(position);
-        if (decoder->read(second.data(), second.size()) != qint64(second.size()) || first != second) return 12;
-        if (engine == QStringLiteral("libopna")) baseline = first;
-        else if (engine == QStringLiteral("ymfm")) {
-            if (baseline == first) return 13;
-            ymfmPcm = first;
-        } else if (ymfmPcm != first) return 14;
-        qInfo() << (engine.isEmpty() ? QStringLiteral("default (ymfm)") : engine)
-                << "PCM is non-zero; seek is repeatable.";
-    }
-    // Finish any additional album captures and verify that each is playable
-    // and has a positive duration, without removing the temporary cache early.
-    settings.setValue(QStringLiteral("MSB/fast_playlist"), false);
-    settings.sync();
+    std::array<unsigned char, 4096> first{}, second{};
+    decoder->seek(position);
+    if (decoder->read(first.data(), first.size()) != qint64(first.size())) return 10;
+    if (std::all_of(first.begin(), first.end(), [](unsigned char x) {return x == 0;})) return 11;
+    decoder->seek(position);
+    if (decoder->read(second.data(), second.size()) != qint64(second.size()) || first != second) return 12;
+    qInfo() << "PCM is non-zero; seek is repeatable.";
+    decoder.reset();
     for (int i = 4; i < argc; ++i) {
-        tracks = factory->createPlayList(QString::fromLocal8Bit(argv[i]), TrackInfo::AllParts, nullptr);
-        if (tracks.size() != 1 || track(tracks.first()).duration() <= 100) {
-            clearTracks(tracks);
-            return 18;
-        }
-        clearTracks(tracks);
+        const auto extra = QString::fromLocal8Bit(argv[i]);
+        std::unique_ptr<Decoder> next(factory->create(extra, nullptr));
+        if (!next || !next->initialize() || next->totalTime() <= 100) return 18;
     }
     return 0;
 }
