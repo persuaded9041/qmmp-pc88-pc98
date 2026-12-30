@@ -36,7 +36,7 @@ done
 qmmp="$(sed -n 's/^qmmp_version=//p' "$info")"
 qt="$(sed -n 's/^qt_version=//p' "$info")"
 [[ "$qmmp" =~ ^2\.[234]\.[0-9]+$ && "$qt" =~ ^6\.[0-9]+\.[0-9]+$ ]]
-for file in libpmd.so libfmp.so libvgmopna.so libmsb.so msb-capture.py msb-requirements.txt qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper install.sh COPYING licenses/pmdmini-LICENSE.md licenses/ymfm-LICENSE licenses/98fmplayer-LICENSE; do
+for file in libpmd.so libfmp.so libvgmopna.so libmsb.so qmmp-msb-helper qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper install.sh COPYING licenses/pmdmini-LICENSE.md licenses/ymfm-LICENSE licenses/98fmplayer-LICENSE licenses/unicorn/COPYING licenses/unicorn-2.1.4-source.tar.gz; do
     [[ -s "$stage/bin/$file" ]] || { echo "Missing artifact: $file" >&2; exit 1; }
 done
 name="qmmp-pc88-pc98-$version-linux-x86_64-$os$os_version-qmmp$qmmp"

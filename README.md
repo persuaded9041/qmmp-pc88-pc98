@@ -20,13 +20,14 @@ seeking, native metadata and loop-aware five-second fades.
 Download the matching Linux x86_64 binary from Releases (Debian 13, Ubuntu
 26.04/26.10, Fedora 45 or Arch Linux), or build from source with CMake 3.20+,
 a C11/C++20 toolchain, matching Qmmp and Qt 6 development headers, zlib
-development files. MSB also requires Python 3 with venv and pip support.
+development files. Source builds fetch the pinned Unicorn C library for MSB;
+Python 3 is used only by development tests.
 Qmmp 2.3.3 headers are bundled.
 
 On Debian/Ubuntu, source build dependencies:
 
 ```sh
-sudo apt install build-essential cmake qt6-base-dev zlib1g-dev python3 python3-venv
+sudo apt install build-essential cmake qt6-base-dev zlib1g-dev python3
 ```
 
 From the extracted package:
@@ -35,8 +36,8 @@ From the extracted package:
 bash install.sh --system
 ```
 
-The installer prepares the MSB Python environment with Unicorn; use
-`--without-msb` to skip installing that decoder and its runtime. Close Qmmp
+The MSB helper includes Unicorn; no Python runtime is needed. Use
+`--without-msb` to skip that decoder. Close Qmmp
 before installation and restart afterward. Existing plugin files are replaced
 in place; settings and music are unchanged.
 For an isolated installation, omit `--system` and launch
@@ -52,14 +53,8 @@ installer (Qt 6.11.3 / MinGW 13.1.0). Close Qmmp, extract the package and
 merge its `bin` and `lib` directories into the Qmmp installation. Restart Qmmp
 and enable the desired input decoders. No additional Qt DLLs are needed.
 
-For MSB, install 64-bit Python 3.12 with the Python launcher, then run
-`setup-msb.ps1` from the extracted ZIP (with `msb-requirements.txt` beside it):
-
-```powershell
-powershell -ExecutionPolicy RemoteSigned -File .\setup-msb.ps1
-```
-
-This creates a per-user Unicorn environment. The other decoders do not need it.
+MSB uses a self-contained native capture helper. No Python or additional
+Unicorn installation is required.
 
 ## MBMUSic (MSB)
 
@@ -130,9 +125,10 @@ bash scripts/package-release.sh ubuntu26.04
 ```
 
 CMake options `ENABLE_PMD`, `ENABLE_FMP`, `ENABLE_VGM`, `ENABLE_MSB` control individual
-decoders (MSB requires VGM); `BUILD_QMMP_PLUGINS=OFF` builds renderer helpers only.
-Install `plugins/msb/requirements.txt` into the Python environment used by CTest
-for the MSB protocol test.
+decoders (MSB requires VGM); `BUILD_QMMP_PLUGINS=OFF` builds renderer helpers only
+(MSB still uses Qt Core).
+MSB builds Unicorn 2.1.4 (x86 only) statically from a checksum-pinned source archive.
+Python is used by existing renderer test fixtures, not by the installed plugins.
 GitHub Actions builds and tests five Linux targets and Windows x64.
 A matching `v<version>` tag publishes all six binary packages, the source
 archive and SHA-256 checksums.

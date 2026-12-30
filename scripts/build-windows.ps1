@@ -61,7 +61,10 @@ $CompilerBin = $Compiler[0].Directory.FullName
 $PlayerBin = Join-Path $Player 'bin'
 $QtBin = Join-Path $QtPrefix 'bin'
 $OriginalPath = $env:PATH
-$env:PATH = "$PlayerBin;$QtBin;$CompilerBin;$OriginalPath"
+$GitRoot = Split-Path (Split-Path (Get-Command git.exe).Source)
+$GitUnix = Join-Path $GitRoot 'usr/bin'
+if (-not (Test-Path (Join-Path $GitUnix 'sh.exe'))) { throw 'Git for Windows Unix tools are required for Unicorn' }
+$env:PATH = "$PlayerBin;$QtBin;$CompilerBin;$GitUnix;$OriginalPath"
 $env:QT_QPA_PLATFORM = 'offscreen'
 $CompilerVersion = & $Compiler[0].FullName '-dumpfullversion'
 if ($LASTEXITCODE -ne 0 -or $CompilerVersion -ne '13.1.0') { throw 'Unexpected MinGW version' }
@@ -82,15 +85,11 @@ Run 'cmake.exe' @('--build', $ZlibBuild, '--target', 'zlibstatic', '--parallel',
 Copy-Item (Join-Path $ZlibSource 'zlib.h'), (Join-Path $ZlibBuild 'zconf.h') $ZlibInclude
 $ZlibLibrary = @(Get-ChildItem $ZlibBuild -Recurse -File -Filter 'libzlibstatic.a')
 if ($ZlibLibrary.Count -ne 1) { throw 'Static zlib library not found' }
-$PythonEnv = Join-Path $Work 'msb-venv'
-Run 'python.exe' @('-m', 'venv', $PythonEnv)
-$Python = Join-Path $PythonEnv 'Scripts/python.exe'
-Run $Python @('-m', 'pip', 'install', '--disable-pip-version-check', '-r', (Join-Path $Root 'plugins/msb/requirements.txt'))
 $Build = Join-Path $Work 'build'
 if (Test-Path $Build) { Remove-Item -Recurse -Force $Build }
 
 Run 'cmake.exe' @('-S', $Root, '-B', $Build, '-G', 'Ninja',
-     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DBUILD_QMMP_PLUGINS=ON', '-DENABLE_MSB=ON', "-DPython3_EXECUTABLE=$Python",
+     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=ON', '-DBUILD_QMMP_PLUGINS=ON', '-DENABLE_MSB=ON',
     "-DCMAKE_C_COMPILER=$CCompiler", "-DZLIB_INCLUDE_DIR=$ZlibInclude",
     "-DZLIB_LIBRARY=$($ZlibLibrary[0].FullName)", '-DZLIB_USE_STATIC_LIBS=ON',
     "-DCMAKE_CXX_COMPILER=$($Compiler[0].FullName)", "-DCMAKE_PREFIX_PATH=$QtPrefix",
@@ -101,12 +100,13 @@ $env:PATH = "$PlayerBin;$OriginalPath"
 Run 'ctest.exe' @('--test-dir', $Build, '--output-on-failure')
 $Objdump = Join-Path $CompilerBin 'objdump.exe'
 $Modules = @('pmd.dll', 'fmp.dll', 'vgmopna.dll', 'msb.dll')
-$Helpers = @('qmmp-pmd-helper.exe', 'qmmp-fmp-helper.exe', 'qmmp-vgm-helper.exe')
+$Helpers = @('qmmp-pmd-helper.exe', 'qmmp-fmp-helper.exe', 'qmmp-vgm-helper.exe', 'qmmp-msb-helper.exe')
 foreach ($Binary in ($Modules + $Helpers)) {
     $Imports = & $Objdump '-p' (Join-Path $Build $Binary)
     if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $Binary" }
     $Dlls = @($Imports | Select-String 'DLL Name:\s*(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
     foreach ($Dll in $Dlls) {
+        if ($Binary -eq 'qmmp-msb-helper.exe' -and $Dll -match '(?i)unicorn|python') { throw "Unexpected MSB runtime dependency: $Dll" }
         if ($Dll -notmatch '^(api-ms-|ext-ms-)' -and
             -not (Test-Path (Join-Path $PlayerBin $Dll)) -and
             -not (Test-Path (Join-Path $env:SystemRoot "System32/$Dll"))) {
@@ -130,9 +130,11 @@ New-Item -ItemType Directory -Force $InputDir, $BinDir, $Licenses | Out-Null
 foreach ($Binary in $Modules) { Copy-Item (Join-Path $Build $Binary) $InputDir }
 foreach ($Binary in $Helpers) { Copy-Item (Join-Path $Build $Binary) $BinDir }
 Copy-Item README.md, COPYING $Package
-Copy-Item plugins/msb/scripts/msb-capture.py $BinDir
-Copy-Item plugins/msb/requirements.txt (Join-Path $Package 'msb-requirements.txt')
-Copy-Item scripts/setup-msb.ps1 $Package
+$Unicorn = Join-Path $Build '_deps/unicorn-src'
+$UnicornLicenses = Join-Path $Licenses 'unicorn'
+New-Item -ItemType Directory -Force $UnicornLicenses | Out-Null
+Copy-Item (Join-Path $Unicorn 'COPYING*'), (Join-Path $Unicorn 'AUTHORS.TXT'), (Join-Path $Unicorn 'CREDITS.TXT') $UnicornLicenses
+Run 'tar.exe' @('-czf', (Join-Path $Licenses 'unicorn-2.1.4-source.tar.gz'), '-C', (Join-Path $Build '_deps'), 'unicorn-src')
 Copy-Item vendor/README.md (Join-Path $Licenses 'README.md')
 Copy-Item vendor/pmdmini/LICENSE.md (Join-Path $Licenses 'pmdmini-LICENSE.md')
 Copy-Item vendor/pmdmini/src/ymfm/LICENSE (Join-Path $Licenses 'ymfm-LICENSE')

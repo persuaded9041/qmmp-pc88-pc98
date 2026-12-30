@@ -102,21 +102,18 @@ QString capturePrepared(const QString &path, const CaptureRequest &request)
     if (!tmp.open()) return {};
     const auto name = tmp.fileName();
     tmp.close();
-    auto python = qEnvironmentVariable("QMMP_MSB_PYTHON");
-    auto script = qEnvironmentVariable("QMMP_MSB_CAPTURE");
-#ifdef Q_OS_WIN
-    if (python.isEmpty()) python = QDir(supportDir()).filePath("venv/Scripts/python.exe");
-    if (script.isEmpty()) script = QDir(QCoreApplication::applicationDirPath()).filePath("msb-capture.py");
-#else
-    if (python.isEmpty()) python = QDir(supportDir()).filePath("venv/bin/python");
-    if (script.isEmpty()) script = pc98::helperExecutable("msb-capture.py");
-#endif
+    auto helper = qEnvironmentVariable("QMMP_MSB_HELPER");
+    if (helper.isEmpty()) helper = pc98::helperExecutable("qmmp-msb-helper");
     QProcess proc;
     pc98::configureHelperProcess(proc);
-    proc.start(python, {script, request.driver, path, name});
-    if (!proc.waitForStarted(3000) || !proc.waitForFinished(50000)) {
+    proc.start(helper, {request.driver, path, name});
+    if (!proc.waitForStarted(3000)) {
+        qWarning() << "MBMUS: capture helper unavailable" << helper << proc.errorString();
+        return {};
+    }
+    if (!proc.waitForFinished(50000)) {
         proc.kill(); proc.waitForFinished(1000);
-        qWarning() << "MBMUS: capture unavailable or timed out";
+        qWarning() << "MBMUS: capture timed out";
         return {};
     }
     if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0 || !validVgm(name)) {

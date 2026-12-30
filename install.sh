@@ -56,25 +56,8 @@ fi
 echo "Qmmp library: $qmmp_library"
 echo "Qmmp plugins: $plugins"
 
-prepare_msb_runtime() {
-    command -v python3 >/dev/null || die "Install Python 3 and python3-venv."
-    msb_data="${XDG_DATA_HOME:-$HOME/.local/share}/qmmp-pc88-pc98/msb"
-    mkdir -p "$msb_data"
-    if [[ -f BUILD-INFO.txt ]]; then
-        msb_script="$PWD/msb-capture.py"
-        msb_requirements="$PWD/msb-requirements.txt"
-    else
-        msb_script="$PWD/plugins/msb/scripts/msb-capture.py"
-        msb_requirements="$PWD/plugins/msb/requirements.txt"
-    fi
-    [[ -s "$msb_script" && -s "$msb_requirements" ]] || die "Incomplete MSB runtime files"
-    if [[ ! -x "$msb_data/venv/bin/python" ]]; then
-        python3 -m venv "$msb_data/venv"
-    fi
-    if ! "$msb_data/venv/bin/python" -c 'import unicorn; assert unicorn.__version__ == "2.1.4"' >/dev/null 2>&1; then
-        "$msb_data/venv/bin/python" -m pip install --disable-pip-version-check -r "$msb_requirements"
-    fi
-}
+formats=(pmd fmp vgm)
+if [[ "$enable_msb" == ON ]]; then formats+=(msb); fi
 
 if [[ -f BUILD-INFO.txt ]]; then
     # Read the manifest as data; do not execute it.
@@ -85,7 +68,7 @@ if [[ -f BUILD-INFO.txt ]]; then
     for module in "${binary_modules[@]}"; do
         [[ -s "$module" ]] || die "Incomplete binary package: $module"
     done
-    for format in pmd fmp vgm; do
+    for format in "${formats[@]}"; do
         [[ -x "qmmp-$format-helper" ]] || die "Incomplete binary package: qmmp-$format-helper"
     done
     [[ "$(manifest qmmp_version)" == "$qmmp_version" ]] ||
@@ -107,7 +90,9 @@ if [[ -f BUILD-INFO.txt ]]; then
     qt_core="$(awk '$1 ~ /^libQt6Core\.so/ && $2 == "=>" && !found {print $3; found=1}' <<<"$deps")"
     libpaths="$(dirname "$qmmp_library")"
     [[ -z "$qt_core" ]] || libpaths="$libpaths:$(dirname "$qt_core")"
-    for binary in "${binary_modules[@]}" qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper; do
+    binaries=("${binary_modules[@]}")
+    for format in "${formats[@]}"; do binaries+=("qmmp-$format-helper"); done
+    for binary in "${binaries[@]}"; do
         binary="$bin_dir/$binary"
         if ! report="$(LD_LIBRARY_PATH="$libpaths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd -r "$binary" 2>&1)" ||
             grep -Eq 'not found|undefined symbol' <<<"$report"; then
@@ -141,13 +126,8 @@ else
     fi
     [[ -n "$headers" && "$(header_version "$headers" || true)" == "$qmmp_version" ]] ||
         die "Matching Qmmp $qmmp_version headers not found. Set QMMP_INCLUDE_DIR (the parent of qmmp/)."
-    msb_cmake_args=()
-    if [[ "$enable_msb" == ON ]]; then
-        prepare_msb_runtime
-        msb_cmake_args+=("-DPython3_EXECUTABLE=$msb_data/venv/bin/python")
-    fi
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_QMMP_PLUGINS=ON -DENABLE_PMD=ON -DENABLE_FMP=ON -DENABLE_VGM=ON -DENABLE_MSB="$enable_msb" \
-        -DQMMP_LIBRARY="$qmmp_library" -DQMMP_INCLUDE_DIR="$headers" "${msb_cmake_args[@]}"
+        -DQMMP_LIBRARY="$qmmp_library" -DQMMP_INCLUDE_DIR="$headers"
     cmake --build build --parallel "${JOBS:-2}"
     bin_dir="$PWD/build"
 fi
@@ -160,21 +140,15 @@ fi
 for module in "${modules[@]}"; do
     [[ -s "$bin_dir/$module" ]] || die "Missing built module: $module"
 done
-for format in pmd fmp vgm; do
+for format in "${formats[@]}"; do
     [[ -x "$bin_dir/qmmp-$format-helper" ]] || die "Missing built helper: $format"
 done
 data="$HOME/.local/share/qmmp-pc88-pc98"
 helper_dir="$HOME/.local/libexec"
-if [[ "$enable_msb" == ON && -f BUILD-INFO.txt ]]; then
-    prepare_msb_runtime
-fi
 mkdir -p "$data" "$helper_dir" "${XDG_DATA_HOME:-$HOME/.local/share}/qmmp-pc88-pc98/rom"
-for format in pmd fmp vgm; do
+for format in "${formats[@]}"; do
     install -m 755 "$bin_dir/qmmp-$format-helper" "$helper_dir/"
 done
-if [[ "$enable_msb" == ON ]]; then
-    install -m 755 "$msb_script" "$helper_dir/msb-capture.py"
-fi
 module_paths=()
 for module in "${modules[@]}"; do
     module_paths+=("$bin_dir/$module")
@@ -220,6 +194,7 @@ temporary="$(mktemp "$HOME/.local/bin/.qmmp-pc88-pc98.XXXXXXXX")"
     printf 'export QMMP_PMD_HELPER=%q\n' "$helper_dir/qmmp-pmd-helper"
     printf 'export QMMP_FMP_HELPER=%q\n' "$helper_dir/qmmp-fmp-helper"
     printf 'export QMMP_VGM_HELPER=%q\n' "$helper_dir/qmmp-vgm-helper"
+    if [[ "$enable_msb" == ON ]]; then printf 'export QMMP_MSB_HELPER=%q\n' "$helper_dir/qmmp-msb-helper"; fi
     printf 'exec %q "$@"\n' "$qmmp_bin"
 } > "$temporary"
 chmod 755 "$temporary"

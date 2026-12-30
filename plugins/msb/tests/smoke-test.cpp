@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QPluginLoader>
+#include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <array>
@@ -48,6 +49,19 @@ int main(int argc, char **argv)
     invalid.setData(QByteArray(64, '\0'));
     invalid.open(QIODevice::ReadOnly);
     if (factory->canDecode(&invalid)) return 19;
+    // Verify that the native capture process can actually execute using the
+    // packaged runtime, rather than only testing that the plugin loads.
+    const auto captureHelper = qEnvironmentVariable("QMMP_MSB_HELPER");
+    if (!captureHelper.isEmpty()) {
+        QProcess capture;
+        capture.start(captureHelper, {QStringLiteral("--self-test")});
+        if (!capture.waitForStarted(5000) || !capture.waitForFinished(10000) ||
+            capture.exitStatus() != QProcess::NormalExit || capture.exitCode() != 0 ||
+            !capture.readAllStandardOutput().contains("MSB capture protocol passed")) {
+            qCritical() << capture.errorString() << capture.readAllStandardError();
+            return 20;
+        }
+    }
     // The distributed test requires no proprietary driver or music.
     if (path.isEmpty()) return 0;
     QFile file(path);
