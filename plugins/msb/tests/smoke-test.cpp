@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <qmmp/decoderfactory.h>
+#include <QCoreApplication>
+#ifndef Q_OS_WIN
 #include <QApplication>
 #include <QDialog>
 #include <QLineEdit>
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
+#endif
 #include <QBuffer>
 #include <QFile>
 #include <QElapsedTimer>
@@ -31,7 +34,11 @@ template<class T> void clearTracks(QList<T> &items)
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    QCoreApplication app(argc, argv);
+#else
     QApplication app(argc, argv);
+#endif
     if (argc < 3) {
         qCritical("Usage: msb-smoke-test libmsb.so qmmp-vgm-helper [track.msb [other tracks...]]");
         return 1;
@@ -67,6 +74,7 @@ int main(int argc, char **argv)
             return 20;
         }
     }
+#ifndef Q_OS_WIN
     // The settings dialog exposes only loop count and the two resource directories.
     {
         std::unique_ptr<QDialog> dialog(factory->createSettings(nullptr));
@@ -75,6 +83,7 @@ int main(int argc, char **argv)
             !dialog->findChildren<QCheckBox *>().isEmpty() ||
             !dialog->findChildren<QComboBox *>().isEmpty()) return 21;
     }
+#endif
     // The distributed test requires no proprietary driver or music.
     if (path.isEmpty()) return 0;
     QFile file(path);

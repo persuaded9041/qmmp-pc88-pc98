@@ -49,5 +49,6 @@ if(BUILD_TESTING)
     add_test(NAME msb-plugin-smoke COMMAND "$<TARGET_FILE:msb-smoke-test>"
         "$<TARGET_FILE:msb>" "$<TARGET_FILE:qmmp-vgm-helper>")
     set_tests_properties(msb-plugin-smoke PROPERTIES
+        TIMEOUT 30
         ENVIRONMENT "QMMP_MSB_HELPER=$<TARGET_FILE:qmmp-msb-helper>")
 endif()
