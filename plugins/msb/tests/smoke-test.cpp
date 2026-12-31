@@ -88,6 +88,8 @@ int main(int argc, char **argv)
         QSettings settings;
         settings.setValue("MSB/revision", revision);
         settings.setValue("MSB/chip", chip);
+        if (qEnvironmentVariableIsSet("QMMP_TEST_MSB_LOOPS"))
+            settings.setValue("MSB/loops", qEnvironmentVariableIntValue("QMMP_TEST_MSB_LOOPS"));
     }
     if (path.isEmpty()) {
         path = directory.filePath(QStringLiteral("diagnostic.msb"));
@@ -176,9 +178,37 @@ int main(int argc, char **argv)
     std::array<unsigned char, 4096> first{}, second{};
     decoder->seek(position);
     if (decoder->read(first.data(), first.size()) != qint64(first.size())) return 10;
-    if (std::all_of(first.begin(), first.end(), [](unsigned char x) {return x == 0;})) return 11;
     decoder->seek(position);
     if (decoder->read(second.data(), second.size()) != qint64(second.size()) || first != second) return 12;
+    const auto hasSignal = [](const auto &buffer, qint64 size) {
+        return std::any_of(buffer.begin(), buffer.begin() + size, [](unsigned char byte) {
+            return byte != 0;
+        });
+    };
+    bool audible = hasSignal(first, first.size());
+    if (!audible) {
+        decoder->seek(0);
+        qint64 count;
+        while ((count = decoder->read(first.data(), first.size())) > 0) {
+            if (hasSignal(first, count)) {
+                audible = true;
+                break;
+            }
+        }
+        if (count < 0) return 11;
+    }
+#ifdef MSB_NATIVE_BACKEND
+    // Read through the last 50 ms, including the end of a render with a fade.
+    decoder->seek(duration - 50);
+    qint64 tailBytes = 0;
+    qint64 count;
+    while ((count = decoder->read(second.data(), second.size())) > 0) {
+        tailBytes += count;
+        if (tailBytes > 16384) return 23;
+    }
+    if (count < 0 || tailBytes == 0) return 23;
+#endif
+    if (!audible) return 24;
     qInfo() << "PCM is non-zero; seek is repeatable.";
     decoder.reset();
     for (int i = 4; i < argc; ++i) {
