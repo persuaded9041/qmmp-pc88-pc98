@@ -21,6 +21,35 @@
 #include <algorithm>
 #include <memory>
 #include <type_traits>
+#ifdef MSB_NATIVE_BACKEND
+#include "mbmus/header.hpp"
+
+namespace {
+bool writeDiagnostic(const QString &path)
+{
+    // One sustained original FM diagnostic tone and an explicit stop.
+    QByteArray data(38, '\0');
+    QByteArray primary = QByteArray::fromHex("e60101010101000000001f1f1f1f00000000000000000f0f0f0f07eb01e264f430012269fd");
+    for (unsigned track = 0; track < 17; ++track) {
+        data[2 * track] = char(data.size());
+        if (track == 0) data.append(primary);
+        else data.append(char(0xfc));
+    }
+    if (data.size() % 2) data.append(char(0));
+    std::array<std::uint16_t, 65536> inverse{};
+    for (unsigned word = 0; word < inverse.size(); ++word)
+        inverse[mbmus::decode_word(std::uint16_t(word))] = std::uint16_t(word);
+    for (qsizetype i = 0; i < data.size(); i += 2) {
+        const auto word = inverse[quint8(data[i]) | (quint16(quint8(data[i + 1])) << 8)];
+        data[i] = char(word);
+        data[i + 1] = char(word >> 8);
+    }
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+}
+} // namespace
+#endif
+
 template<class T> const TrackInfo &track(const T &item)
 {
     if constexpr (std::is_pointer_v<T>) return *item;
@@ -45,13 +74,26 @@ int main(int argc, char **argv)
     }
     QTemporaryDir directory;
     if (!directory.isValid()) return 2;
-    const auto path = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
+    auto path = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
     qputenv("QMMP_VGM_HELPER", QFile::encodeName(QString::fromLocal8Bit(argv[2])));
     qputenv("XDG_CACHE_HOME", QFile::encodeName(directory.path()));
     QCoreApplication::setOrganizationName("QmmpMsbTest");
     QCoreApplication::setApplicationName("msb");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+#ifdef MSB_NATIVE_BACKEND
+    const auto revision = qEnvironmentVariable("QMMP_TEST_MSB_REVISION", QStringLiteral("1.02a"));
+    const auto chip = qEnvironmentVariable("QMMP_TEST_MSB_CHIP", QStringLiteral("opna"));
+    {
+        QSettings settings;
+        settings.setValue("MSB/revision", revision);
+        settings.setValue("MSB/chip", chip);
+    }
+    if (path.isEmpty()) {
+        path = directory.filePath(QStringLiteral("diagnostic.msb"));
+        if (!writeDiagnostic(path)) return 22;
+    }
+#endif
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
     auto *factory = qobject_cast<DecoderFactory *>(loader.instance());
     if (!factory) { qCritical() << loader.errorString(); return 4; }
@@ -78,10 +120,17 @@ int main(int argc, char **argv)
     // The settings dialog exposes only loop count and the two resource directories.
     {
         std::unique_ptr<QDialog> dialog(factory->createSettings(nullptr));
+#ifdef MSB_NATIVE_BACKEND
+        if (!dialog || dialog->findChildren<QLineEdit *>().size() != 2 ||
+            dialog->findChildren<QSpinBox *>().size() != 1 ||
+            !dialog->findChildren<QCheckBox *>().isEmpty() ||
+            dialog->findChildren<QComboBox *>().size() != 2) return 21;
+#else
         if (!dialog || dialog->findChildren<QLineEdit *>().size() != 3 ||
             dialog->findChildren<QSpinBox *>().size() != 1 ||
             !dialog->findChildren<QCheckBox *>().isEmpty() ||
             !dialog->findChildren<QComboBox *>().isEmpty()) return 21;
+#endif
     }
 #endif
     // The distributed test requires no proprietary driver or music.

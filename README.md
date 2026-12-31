@@ -115,3 +115,22 @@ Developed with the assistance of ChatGPT (OpenAI) and tested by the maintainer.
 ## License
 
 GPL-2.0-only; see [third-party credits and licenses](vendor/README.md).
+
+### Optional native MBMUSic backend
+
+Set `QMMP_MSB_NATIVE_SOURCE` to a local libmbmus source tree when
+configuring the build. This selects native sequencing for the MBMUSic
+module and omits the Unicorn capture helper. The regular build retains
+its original backend.
+
+Choose the original driver revision and OPN or OPNA in MBMUSic settings.
+For an OPNA 0.86 arrangement, an optional `PCM.DAT` beside the MSB is
+passed to libmbmus. The rhythm ROM setting still controls the built-in
+percussion samples independently of that bank. The module caches the
+converted timeline by source, PCM bank, revision and chip. Playlist
+loading and cached seeking use the existing paths. The VGM renderer
+applies a fade only to looped captures.
+
+The native backend reports a capture error for scores with unverified
+termination or loop conventions. Build and validate the native module
+locally before replacing an installed plugin.
