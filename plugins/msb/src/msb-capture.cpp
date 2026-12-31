@@ -31,21 +31,41 @@ struct NativeOptions {
     QByteArray cacheTag;
 };
 
-NativeOptions options()
+NativeOptions options(const QString &path)
 {
     using Revision = mbmus::DriverRevision;
     QSettings settings;
-    const auto revisionName = settings.value("MSB/revision", "1.02a").toByteArray();
-    const auto chipName = settings.value("MSB/chip", "opna").toByteArray();
     constexpr std::pair<const char *, Revision> revisions[] = {
         {"1.02a", Revision::v1_02a}, {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
         {"0.86a", Revision::v0_86a}, {"0.86", Revision::v0_86}
     };
-    for (const auto &[name, value] : revisions)
-        if (revisionName == name)
-            return {value, chipName == "opn" ? mbmus::OpnChip::opn : mbmus::OpnChip::opna,
-                    revisionName + ':' + chipName};
-    return {Revision::v1_02a, mbmus::OpnChip::opna, "1.02a:opna"};
+    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, {}};
+    QByteArray revisionName{"1.02a"}, chipName{"opna"};
+    const auto applyProfile = [&](const QByteArray &revision, const QByteArray &chip) {
+        for (const auto &[name, value] : revisions) {
+            if (revision == name) {
+                revisionName = name;
+                result.revision = value;
+                break;
+            }
+        }
+        if (chip == "opn" || chip == "opna") {
+            chipName = chip;
+            result.chip = chip == "opn" ? mbmus::OpnChip::opn : mbmus::OpnChip::opna;
+        }
+    };
+    applyProfile(settings.value("MSB/revision").toByteArray(),
+                 settings.value("MSB/chip").toByteArray());
+    const auto album = pc98::readAlbumMetadata(path);
+    const auto track = album.value("tracks").toObject()
+                           .value(QFileInfo(path).fileName()).toObject();
+    for (const auto &entry : {album, track}) {
+        const auto profile = entry.value("mbmus").toObject();
+        applyProfile(profile.value("revision").toString().toLatin1(),
+                     profile.value("chip").toString().toLatin1());
+    }
+    result.cacheTag = revisionName + ':' + chipName;
+    return result;
 }
 
 std::span<const std::uint8_t> asBytes(const QByteArray &bytes)
@@ -77,9 +97,8 @@ bool isHeader(QIODevice *input)
     if (size < 40 || size >= 0x3000) return false;
     try {
         const auto bytes = input->peek(size);
-        const auto header = mbmus::inspect_header(asBytes(bytes));
-        return header.layout == mbmus::Header::Layout::offset38 ||
-               options().revision == mbmus::DriverRevision::v1_06;
+        mbmus::inspect_header(asBytes(bytes));
+        return true;
     } catch (const std::invalid_argument &) {
         return false;
     }
@@ -114,7 +133,7 @@ bool prepareCapture(const QString &path, CaptureRequest &request)
     QFile source(path);
     if (!source.open(QIODevice::ReadOnly) || !isHeader(&source)) return false;
 #ifdef MSB_NATIVE_BACKEND
-    request.native = options();
+    request.native = options(path);
     request.song = source.read(0x3000);
     if (request.native.chip == mbmus::OpnChip::opna && request.native.revision == mbmus::DriverRevision::v0_86) {
         QFile bank(QFileInfo(path).dir().filePath(QStringLiteral("PCM.DAT")));

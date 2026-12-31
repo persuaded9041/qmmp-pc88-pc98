@@ -124,6 +124,23 @@ module and omits the Unicorn capture helper. The regular build retains
 its original backend.
 
 Choose the original driver revision and OPN or OPNA in MBMUSic settings.
+These settings are the defaults when a track has no playback profile.
+An album's version-1 `metadata.json` can set `mbmus.revision` and
+`mbmus.chip` at album level and override either field per track:
+
+```json
+{
+  "version": 1,
+  "mbmus": {"revision": "1.06", "chip": "opna"},
+  "tracks": {"ESC01N.MSB": {"mbmus": {"chip": "opn"}}}
+}
+```
+
+Track keys match the filename including its extension. Supported revisions
+are `0.86`, `0.86a`, `1.01b`, `1.02a`, and `1.06`. Chip values are
+`opn` and `opna`. Missing or unknown values inherit from the album or
+the manual settings.
+
 For an OPNA 0.86 arrangement, an optional `PCM.DAT` beside the MSB is
 passed to libmbmus. The rhythm ROM setting still controls the built-in
 percussion samples independently of that bank. The module caches the

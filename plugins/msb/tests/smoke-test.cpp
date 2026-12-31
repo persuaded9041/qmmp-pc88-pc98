@@ -23,6 +23,7 @@
 #include <type_traits>
 #ifdef MSB_NATIVE_BACKEND
 #include "mbmus/header.hpp"
+#include <QDirIterator>
 
 namespace {
 bool writeDiagnostic(const QString &path)
@@ -82,6 +83,7 @@ int main(int argc, char **argv)
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
 #ifdef MSB_NATIVE_BACKEND
+    const bool synthetic = path.isEmpty();
     const auto revision = qEnvironmentVariable("QMMP_TEST_MSB_REVISION", QStringLiteral("1.02a"));
     const auto chip = qEnvironmentVariable("QMMP_TEST_MSB_CHIP", QStringLiteral("opna"));
     {
@@ -91,9 +93,13 @@ int main(int argc, char **argv)
         if (qEnvironmentVariableIsSet("QMMP_TEST_MSB_LOOPS"))
             settings.setValue("MSB/loops", qEnvironmentVariableIntValue("QMMP_TEST_MSB_LOOPS"));
     }
-    if (path.isEmpty()) {
+    if (synthetic) {
         path = directory.filePath(QStringLiteral("diagnostic.msb"));
         if (!writeDiagnostic(path)) return 22;
+        QFile metadata(directory.filePath(QStringLiteral("metadata.json")));
+        if (!metadata.open(QIODevice::WriteOnly) ||
+            metadata.write(R"({"version":1,"mbmus":{"chip":"opn"},"tracks":{"diagnostic.msb":{"mbmus":{"chip":"opna"}}}})") < 0)
+            return 25;
     }
 #endif
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
@@ -162,6 +168,17 @@ int main(int argc, char **argv)
     // Playback waits for a complete capture; subsequent imports use its duration.
     std::unique_ptr<Decoder> decoder(factory->create(path, nullptr));
     if (!decoder || !decoder->initialize()) return 9;
+#ifdef MSB_NATIVE_BACKEND
+    if (synthetic) {
+        QDirIterator captures(directory.path(), {QStringLiteral("*.vgm")}, QDir::Files,
+                              QDirIterator::Subdirectories);
+        if (!captures.hasNext()) return 25;
+        QFile vgm(captures.next());
+        if (!vgm.open(QIODevice::ReadOnly) || !vgm.seek(0x48)) return 25;
+        const auto clock = vgm.read(4);
+        if (clock.size() != 4 || clock == QByteArray(4, '\0')) return 25;
+    }
+#endif
     const auto duration = decoder->totalTime();
     if (duration <= 100) return 8;
     timer.restart();
