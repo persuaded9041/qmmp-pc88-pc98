@@ -19,6 +19,7 @@
 #include "mbmus/header.hpp"
 #include "mbmus/vgm.hpp"
 #include <QSaveFile>
+#include <limits>
 #include <stdexcept>
 #endif
 
@@ -29,6 +30,7 @@ struct NativeOptions {
     mbmus::DriverRevision revision;
     mbmus::OpnChip chip;
     QByteArray cacheTag;
+    std::optional<std::uint32_t> stopAfterIrqs;
 };
 
 NativeOptions options(const QString &path)
@@ -39,7 +41,7 @@ NativeOptions options(const QString &path)
         {"1.02a", Revision::v1_02a}, {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
         {"0.86a", Revision::v0_86a}, {"0.86", Revision::v0_86}
     };
-    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, {}};
+    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, {}, std::nullopt};
     QByteArray revisionName{"1.02a"}, chipName{"opna"};
     const auto applyProfile = [&](const QByteArray &revision, const QByteArray &chip) {
         for (const auto &[name, value] : revisions) {
@@ -65,6 +67,11 @@ NativeOptions options(const QString &path)
                      profile.value("chip").toString().toLatin1());
     }
     result.cacheTag = revisionName + ':' + chipName;
+    const auto stop = track.value("mbmus").toObject().value("stop_after_irqs").toInteger(-1);
+    if (stop >= 0 && stop <= std::numeric_limits<std::uint32_t>::max()) {
+        result.stopAfterIrqs = std::uint32_t(stop);
+        result.cacheTag += ":stop:" + QByteArray::number(stop);
+    }
     return result;
 }
 
@@ -175,7 +182,8 @@ QString capturePrepared(const QString &path, const CaptureRequest &request)
     if (validVgm(target)) return target;
 #ifdef MSB_NATIVE_BACKEND
     const auto converted = mbmus::capture_vgm(asBytes(request.song), request.native.chip,
-                                              request.native.revision, asBytes(request.pcm));
+                                              request.native.revision, asBytes(request.pcm), {},
+                                              request.native.stopAfterIrqs);
     if (converted.error != mbmus::VgmError::none) {
         qWarning() << "MBMUS: native capture error" << unsigned(converted.error)
                    << "sequence error" << unsigned(converted.sequence_error)

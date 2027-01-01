@@ -141,6 +141,12 @@ are `0.86`, `0.86a`, `1.01b`, `1.02a`, and `1.06`. Chip values are
 `opn` and `opna`. Missing or unknown values inherit from the album or
 the manual settings.
 
+A track's `mbmus` object can also specify `"stop_after_irqs": 3914` to
+replay a measured game-side stop. The count is in sound interrupts after
+initialization, rather than seconds. Use a count measured for the chosen
+revision and chip. The cache includes this count, and a stopped traversal
+has no loop fade.
+
 For an OPNA 0.86 arrangement, an optional `PCM.DAT` beside the MSB is
 passed to libmbmus. The rhythm ROM setting still controls the built-in
 percussion samples independently of that bank. The module caches the
