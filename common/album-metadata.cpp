@@ -61,6 +61,11 @@ QString findCover(const QDir &directory, const QJsonObject &album)
 }
 }
 
+QJsonObject readAlbumMetadata(const QString &path)
+{
+    return albumMetadata(QFileInfo(path).absoluteDir());
+}
+
 void mergeAlbumMetadata(const QString &path, QMap<Qmmp::MetaData, QString> &tags,
                         QString &arranger, const QString &memo, QString &memoEn,
                         QString &cover, bool looseTrackNumber)

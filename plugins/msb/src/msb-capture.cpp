@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "msb-capture.h"
-#include "msb-driver-location.h"
 #include "album-metadata.h"
 #include "plugin-platform.h"
 #include "vgm-format.h"
@@ -10,20 +9,71 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
-#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
-#include <QTemporaryFile>
 #include <QIODevice>
+#include "mbmus/header.hpp"
+#include "mbmus/vgm.hpp"
+#include <QSaveFile>
+#include <limits>
+#include <stdexcept>
 
 namespace msb {
 namespace {
-quint16 decodeWord(quint16 w)
+struct NativeOptions {
+    mbmus::DriverRevision revision;
+    mbmus::OpnChip chip;
+    QByteArray revisionName;
+    QByteArray cacheTag;
+    std::optional<std::uint32_t> stopAfterIrqs;
+};
+
+NativeOptions options(const QString &path)
 {
-    quint16 x = (w << 8) | (w >> 8);
-    x = ~(quint16(x << 1) | (x >> 15));
-    quint8 lo = x & 255, hi = x >> 8;
-    return quint8((lo >> 4) | (lo << 4)) | (quint16(quint8((hi >> 2) | (hi << 6))) << 8);
+    using Revision = mbmus::DriverRevision;
+    QSettings settings;
+    constexpr std::pair<const char *, Revision> revisions[] = {
+        {"1.02a", Revision::v1_02a}, {"1.03", Revision::v1_03},
+        {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
+        {"0.86a", Revision::v0_86a}, {"0.86", Revision::v0_86}
+    };
+    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, "1.02a", {}, std::nullopt};
+    QByteArray chipName{"opna"};
+    const auto applyProfile = [&](const QByteArray &revision, const QByteArray &chip) {
+        for (const auto &[name, value] : revisions) {
+            if (revision == name) {
+                result.revisionName = name;
+                result.revision = value;
+                break;
+            }
+        }
+        if (chip == "opn" || chip == "opna") {
+            chipName = chip;
+            result.chip = chip == "opn" ? mbmus::OpnChip::opn : mbmus::OpnChip::opna;
+        }
+    };
+    applyProfile(settings.value("MSB/revision").toByteArray(),
+                 settings.value("MSB/chip").toByteArray());
+    const auto album = pc98::readAlbumMetadata(path);
+    const auto track = album.value("tracks").toObject()
+                           .value(QFileInfo(path).fileName()).toObject();
+    for (const auto &entry : {album, track}) {
+        const auto profile = entry.value("mbmus").toObject();
+        applyProfile(profile.value("revision").toString().toLatin1(),
+                     profile.value("chip").toString().toLatin1());
+    }
+    result.cacheTag = result.revisionName + ':' + chipName;
+    const auto stop = track.value("mbmus").toObject().value("stop_after_irqs").toInteger(-1);
+    if (stop >= 0 && stop <= std::numeric_limits<std::uint32_t>::max()) {
+        result.stopAfterIrqs = std::uint32_t(stop);
+        result.cacheTag += ":stop:" + QByteArray::number(stop);
+    }
+    return result;
+}
+
+std::span<const std::uint8_t> asBytes(const QByteArray &bytes)
+{
+    return {reinterpret_cast<const std::uint8_t *>(bytes.constData()), std::size_t(bytes.size())};
 }
 bool validVgm(const QString &path)
 {
@@ -36,35 +86,44 @@ bool validVgm(const QString &path)
 bool isHeader(QIODevice *input)
 {
     if (!input) return false;
-    const auto bytes = input->peek(34);
     const auto size = input->size();
-    if (bytes.size() != 34 || size < 40 || size >= 0x3000 || (size & 1)) return false;
-    quint16 previous = 0;
-    for (int i=0; i<17; ++i) {
-        const auto w = quint16(quint8(bytes[2*i])) | (quint16(quint8(bytes[2*i+1])) << 8);
-        const auto offset = decodeWord(w);
-        if ((i==0 && offset!=38) || offset<=previous || offset>=size) return false;
-        previous = offset;
+    if (size < 40 || size >= 0x3000) return false;
+    try {
+        const auto bytes = input->peek(size);
+        mbmus::inspect_header(asBytes(bytes));
+        return true;
+    } catch (const std::invalid_argument &) {
+        return false;
     }
-    return true;
 }
 
 namespace {
 struct CaptureRequest {
-    QString driver, target;
+    QString target;
+    NativeOptions native{};
+    QByteArray song, pcm;
 };
 
 bool prepareCapture(const QString &path, CaptureRequest &request)
 {
     QFile source(path);
     if (!source.open(QIODevice::ReadOnly) || !isHeader(&source)) return false;
-    request.driver = findDriver(path);
-    if (request.driver.isEmpty()) {
-        qWarning() << "MBMUS: matching MBMUS.COM not found beside track or in" << driverDirectory();
-        return false;
+    request.native = options(path);
+    request.song = source.read(0x3000);
+    if (request.native.chip == mbmus::OpnChip::opna && request.native.revision == mbmus::DriverRevision::v0_86) {
+        QFile bank(QFileInfo(path).dir().filePath(QStringLiteral("PCM.DAT")));
+        if (bank.exists()) {
+            if (!bank.open(QIODevice::ReadOnly) || bank.size() <= 64 || bank.size() > 64 + 4 * 0xffff)
+                return false;
+            request.pcm = bank.readAll();
+            if (request.pcm.size() != bank.size()) return false;
+        }
     }
-    const auto hash = QCryptographicHash::hash(QByteArray("msb-capture-v2:") + source.readAll(),
-                                                QCryptographicHash::Sha256).toHex();
+    const auto hash = QCryptographicHash::hash(
+        QByteArray("msb-native-v1:") + request.native.cacheTag + ':' +
+        QCryptographicHash::hash(request.song, QCryptographicHash::Sha256) +
+        QCryptographicHash::hash(request.pcm, QCryptographicHash::Sha256),
+        QCryptographicHash::Sha256).toHex();
     const auto cache = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
         .filePath("msb");
     if (!QDir().mkpath(cache)) return false;
@@ -80,31 +139,20 @@ QString capturePrepared(const QString &path, const CaptureRequest &request)
     lock.setStaleLockTime(60000);
     if (!lock.tryLock(55000)) return {};
     if (validVgm(target)) return target;
-    QTemporaryFile tmp(QFileInfo(target).absoluteDir().filePath("capture-XXXXXX.vgm"));
-    if (!tmp.open()) return {};
-    const auto name = tmp.fileName();
-    tmp.close();
-    auto helper = qEnvironmentVariable("QMMP_MSB_HELPER");
-    if (helper.isEmpty()) helper = pc98::helperExecutable("qmmp-msb-helper");
-    QProcess proc;
-    pc98::configureHelperProcess(proc);
-    proc.start(helper, {request.driver, path, name});
-    if (!proc.waitForStarted(3000)) {
-        qWarning() << "MBMUS: capture helper unavailable" << helper << proc.errorString();
+    const auto converted = mbmus::capture_vgm(asBytes(request.song), request.native.chip,
+                                              request.native.revision, asBytes(request.pcm), {},
+                                              request.native.stopAfterIrqs);
+    if (converted.error != mbmus::VgmError::none) {
+        qWarning() << "MBMUS: native capture error" << unsigned(converted.error)
+                   << "sequence error" << unsigned(converted.sequence_error)
+                   << "track" << converted.track << "offset" << converted.offset << path;
         return {};
     }
-    if (!proc.waitForFinished(50000)) {
-        proc.kill(); proc.waitForFinished(1000);
-        qWarning() << "MBMUS: capture timed out";
-        return {};
-    }
-    if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0 || !validVgm(name)) {
-        qWarning() << "MBMUS: capture failed" << proc.readAllStandardError();
-        return {};
-    }
-    QFile::remove(target);
-    if (!tmp.rename(target)) return {};
-    tmp.setAutoRemove(false);
+    QSaveFile output(target);
+    if (!output.open(QIODevice::WriteOnly) ||
+        output.write(reinterpret_cast<const char *>(converted.bytes.data()),
+                     qint64(converted.bytes.size())) != qint64(converted.bytes.size()) ||
+        !output.commit()) return {};
     return target;
 }
 }
@@ -124,7 +172,7 @@ QString rhythmDirectory()
     return pc98::rhythmDirectory("MSB");
 }
 bool probe(const QString &path, int loops, const QString &rom, vgm::TrackMetadata &info,
-           QString *renderPath, QString *pendingCacheKey)
+           QString *renderPath, QString *pendingCacheKey, QString *driverRevision)
 {
     CaptureRequest request;
     if (!prepareCapture(path, request)) return false;
@@ -140,13 +188,17 @@ bool probe(const QString &path, int loops, const QString &rom, vgm::TrackMetadat
         converted = capturePrepared(path, request);
         if (converted.isEmpty() || !vgm::probe(converted, loops, rom, info)) return false;
     }
-    info.format = QStringLiteral("MBMUSic (YM2608)");
+    info.format = request.native.chip == mbmus::OpnChip::opn
+        ? QStringLiteral("MBMUSic (YM2203)") : QStringLiteral("MBMUSic (YM2608)");
     info.system = QStringLiteral("NEC PC-98");
     info.title = QFileInfo(path).completeBaseName();
     info.tags.clear();
     info.tags[Qmmp::TITLE] = info.title;
     pc98::mergeAlbumMetadata(path, info.tags, info.arranger, info.memo, info.memoEn, info.cover, true);
     if (renderPath) *renderPath = converted;
+    if (driverRevision) {
+        *driverRevision = QString::fromLatin1(request.native.revisionName);
+    }
     return true;
 }
 }

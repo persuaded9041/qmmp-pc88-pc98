@@ -287,7 +287,6 @@ int pc98_helper_main(int argc,char **argv)
         const auto offset=unsigned(number(argv[5],0,vgm::maxDurationMs));
         const Song song(argv[2]);
         if (!std::strcmp(argv[1],"play-msb")) {
-            if (song.chip != Chip::OPNA) fail("MSB playback requires YM2608");
             play(song,loops,argv[4],offset,true);
         } else if (!std::strcmp(argv[1],"info")) info(song,loops);
         else if (!std::strcmp(argv[1],"play")) play(song,loops,argv[4],offset);

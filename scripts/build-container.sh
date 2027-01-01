@@ -53,29 +53,23 @@ build)
         readelf -d "/build/$module" | grep -F 'Shared library: [libqmmp.so.2]'
         ldd -r "/build/$module" > /tmp/link-check.txt
         cat /tmp/link-check.txt
-        if grep -E 'not found|undefined symbol' /tmp/link-check.txt; then exit 1; fi
+        if grep -Ei 'not found|undefined symbol|libunicorn|libpython' /tmp/link-check.txt; then exit 1; fi
     done
 
     . /etc/os-release
     if [[ "$ID" == arch ]]; then VERSION_ID=rolling; fi
     version="$(sed -nE 's/^project\(qmmp_pc88_pc98 VERSION ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CMakeLists.txt)"
     mkdir -p /artifacts/licenses
-    cp /build/{libpmd.so,libfmp.so,libvgmopna.so,libmsb.so,qmmp-pmd-helper,qmmp-fmp-helper,qmmp-vgm-helper,qmmp-msb-helper} install.sh README.md COPYING /artifacts/
-    ldd -r /build/qmmp-msb-helper > /tmp/msb-link-check.txt
-    cat /tmp/msb-link-check.txt
-    if grep -Ei 'not found|undefined symbol|libunicorn|libpython' /tmp/msb-link-check.txt; then exit 1; fi
-    unicorn=/build/_deps/unicorn-src
-    mkdir -p /artifacts/licenses/unicorn
-    cp "$unicorn"/COPYING* "$unicorn"/AUTHORS.TXT "$unicorn"/CREDITS.TXT /artifacts/licenses/unicorn/
-    tar -C /build/_deps -czf /artifacts/licenses/unicorn-2.1.4-source.tar.gz unicorn-src
+    cp /build/{libpmd.so,libfmp.so,libvgmopna.so,libmsb.so,qmmp-pmd-helper,qmmp-fmp-helper,qmmp-vgm-helper} install.sh README.md COPYING /artifacts/
+    cp vendor/libmbmus/LICENSE /artifacts/licenses/libmbmus-LICENSE
     cp vendor/README.md /artifacts/licenses/README.md
     cp vendor/pmdmini/LICENSE.md /artifacts/licenses/pmdmini-LICENSE.md
     cp vendor/pmdmini/src/ymfm/LICENSE /artifacts/licenses/ymfm-LICENSE
     cp vendor/98fmplayer/LICENSE /artifacts/licenses/98fmplayer-LICENSE
     cp vendor/qmmp-2.3.3/COPYING /artifacts/licenses/qmmp-COPYING
     cp vendor/qmmp-2.3.3/AUTHORS /artifacts/licenses/qmmp-AUTHORS
-    printf 'plugin_version=%s\nqmmp_version=%s\nqt_version=%s\nos=%s\nos_version=%s\narchitecture=%s\n' \
-        "$version" "$qmmp_version" "$qt_version" "$ID" "${VERSION_ID:-rolling}" "$(uname -m)" \
+    printf 'plugin_version=%s\nqmmp_version=%s\nqt_version=%s\nos=%s\nos_version=%s\narchitecture=%s\nlibmbmus_revision=%s\n' \
+        "$version" "$qmmp_version" "$qt_version" "$ID" "${VERSION_ID:-rolling}" "$(uname -m)" "$LIBMBMUS_REVISION" \
         > /artifacts/BUILD-INFO.txt
     ;;
 *) exit 2 ;;

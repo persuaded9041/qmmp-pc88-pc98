@@ -121,6 +121,8 @@ public:
         add(QStringLiteral("Album (Japanese)"), m_data.albumJa);
         add(QStringLiteral("Composer (Japanese)"), m_data.artistJa);
         add(QStringLiteral("System"), m_data.system);
+        add(QStringLiteral("Sound chip"), m_data.chip);
+        add(QStringLiteral("MBMUSic source revision"), m_data.mbmusRevision);
         add(QStringLiteral("VGM creator"), m_data.creator);
         if (m_data.loop > 0)
             items << MetaDataItem(QStringLiteral("VGM loop"), m_data.loop, QStringLiteral("ms"));

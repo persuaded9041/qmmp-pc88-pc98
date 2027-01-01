@@ -1,4 +1,6 @@
 .git
+**/.git
+**/private
 build
 build-*
 cmake-build-*
@@ -9,3 +11,8 @@ __pycache__
 *.zip
 *.pcm
 *.bin
+**/*.[mM][sS][bB]
+**/*.[vV][gG][mM]
+**/*.[vV][gG][zZ]
+**/*.[cC][oO][mM]
+**/[pP][cC][mM].[dD][aA][tT]

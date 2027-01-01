@@ -1,0 +1,3 @@
+[submodule "vendor/libmbmus"]
+	path = vendor/libmbmus
+	url = https://github.com/persuaded9041/libmbmus.git

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <qmmp/decoderfactory.h>
+#include <qmmp/metadatamodel.h>
 #include <QCoreApplication>
 #include <QFile>
 #include <QPluginLoader>
@@ -7,6 +8,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <array>
+#include <algorithm>
 #include <memory>
 #include <type_traits>
 
@@ -69,6 +71,16 @@ int main(int argc, char **argv)
     decoder->seek(position);
     if (decoder->read(second.data(), second.size()) != qint64(second.size()) || first != second) return 11;
     if (diagnostic && kind == "vgmopna") {
+        const std::unique_ptr<MetaDataModel> details(factory->createMetaDataModel(path, true));
+        if (!details) return 13;
+        const auto properties = details->extraProperties();
+        const auto hasProperty = [&](const QString &name, const QString &value) {
+            return std::any_of(properties.begin(), properties.end(), [&](const MetaDataItem &item) {
+                return item.name() == name && item.value().toString() == value;
+            });
+        };
+        if (!hasProperty(QStringLiteral("Sound chip"), QStringLiteral("YM2203 (OPN)")) ||
+            !hasProperty(QStringLiteral("MBMUSic source revision"), QStringLiteral("1.06"))) return 13;
         for (size_t i = 0; i < first.size(); i += 4)
             if (first[i] != first[i+2] || first[i+1] != first[i+3]) return 12;
     }
