@@ -10,6 +10,10 @@
 #include <QComboBox>
 #endif
 #include <QBuffer>
+#include <QDir>
+#include <QDirIterator>
+#include <QScopeGuard>
+#include <QStandardPaths>
 #include <QFile>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -21,7 +25,6 @@
 #include <memory>
 #include <type_traits>
 #include "mbmus/header.hpp"
-#include <QDirIterator>
 #include <qmmp/metadatamodel.h>
 
 namespace {
@@ -77,7 +80,13 @@ int main(int argc, char **argv)
     qputenv("QMMP_VGM_HELPER", QFile::encodeName(QString::fromLocal8Bit(argv[2])));
     qputenv("XDG_CACHE_HOME", QFile::encodeName(directory.path()));
     QCoreApplication::setOrganizationName("QmmpMsbTest");
-    QCoreApplication::setApplicationName("msb");
+    const auto testName = QDir(directory.path()).dirName();
+    QCoreApplication::setApplicationName(testName);
+    // Qt uses the platform cache location on Windows even when XDG_CACHE_HOME is set.
+    const auto cachePath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (!QDir::fromNativeSeparators(cachePath).split(QLatin1Char('/')).contains(testName))
+        return 2;
+    const auto removeCache = qScopeGuard([&] { QDir(cachePath).removeRecursively(); });
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
     const bool synthetic = path.isEmpty();
@@ -146,7 +155,7 @@ int main(int argc, char **argv)
     if (!decoder || !decoder->initialize()) return 9;
     qInfo() << "Decoder initialization:" << timer.elapsed() << "ms";
     if (synthetic) {
-        QDirIterator captures(directory.path(), {QStringLiteral("*.vgm")}, QDir::Files,
+        QDirIterator captures(cachePath, {QStringLiteral("*.vgm")}, QDir::Files,
                               QDirIterator::Subdirectories);
         if (!captures.hasNext()) return 25;
         QFile vgm(captures.next());
