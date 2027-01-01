@@ -29,6 +29,7 @@ namespace {
 struct NativeOptions {
     mbmus::DriverRevision revision;
     mbmus::OpnChip chip;
+    QByteArray revisionName;
     QByteArray cacheTag;
     std::optional<std::uint32_t> stopAfterIrqs;
 };
@@ -41,12 +42,12 @@ NativeOptions options(const QString &path)
         {"1.02a", Revision::v1_02a}, {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
         {"0.86a", Revision::v0_86a}, {"0.86", Revision::v0_86}
     };
-    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, {}, std::nullopt};
-    QByteArray revisionName{"1.02a"}, chipName{"opna"};
+    NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, "1.02a", {}, std::nullopt};
+    QByteArray chipName{"opna"};
     const auto applyProfile = [&](const QByteArray &revision, const QByteArray &chip) {
         for (const auto &[name, value] : revisions) {
             if (revision == name) {
-                revisionName = name;
+                result.revisionName = name;
                 result.revision = value;
                 break;
             }
@@ -66,7 +67,7 @@ NativeOptions options(const QString &path)
         applyProfile(profile.value("revision").toString().toLatin1(),
                      profile.value("chip").toString().toLatin1());
     }
-    result.cacheTag = revisionName + ':' + chipName;
+    result.cacheTag = result.revisionName + ':' + chipName;
     const auto stop = track.value("mbmus").toObject().value("stop_after_irqs").toInteger(-1);
     if (stop >= 0 && stop <= std::numeric_limits<std::uint32_t>::max()) {
         result.stopAfterIrqs = std::uint32_t(stop);
@@ -241,7 +242,7 @@ QString rhythmDirectory()
     return pc98::rhythmDirectory("MSB");
 }
 bool probe(const QString &path, int loops, const QString &rom, vgm::TrackMetadata &info,
-           QString *renderPath, QString *pendingCacheKey)
+           QString *renderPath, QString *pendingCacheKey, QString *driverRevision)
 {
     CaptureRequest request;
     if (!prepareCapture(path, request)) return false;
@@ -269,6 +270,13 @@ bool probe(const QString &path, int loops, const QString &rom, vgm::TrackMetadat
     info.tags[Qmmp::TITLE] = info.title;
     pc98::mergeAlbumMetadata(path, info.tags, info.arranger, info.memo, info.memoEn, info.cover, true);
     if (renderPath) *renderPath = converted;
+    if (driverRevision) {
+#ifdef MSB_NATIVE_BACKEND
+        *driverRevision = QString::fromLatin1(request.native.revisionName);
+#else
+        driverRevision->clear();
+#endif
+    }
     return true;
 }
 }

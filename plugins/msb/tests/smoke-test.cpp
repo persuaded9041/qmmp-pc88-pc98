@@ -24,6 +24,7 @@
 #ifdef MSB_NATIVE_BACKEND
 #include "mbmus/header.hpp"
 #include <QDirIterator>
+#include <qmmp/metadatamodel.h>
 
 namespace {
 bool writeDiagnostic(const QString &path)
@@ -88,7 +89,7 @@ int main(int argc, char **argv)
     const auto chip = qEnvironmentVariable("QMMP_TEST_MSB_CHIP", QStringLiteral("opna"));
     {
         QSettings settings;
-        settings.setValue("MSB/revision", revision);
+        settings.setValue("MSB/revision", synthetic ? QStringLiteral("0.86a") : revision);
         settings.setValue("MSB/chip", chip);
         if (qEnvironmentVariableIsSet("QMMP_TEST_MSB_LOOPS"))
             settings.setValue("MSB/loops", qEnvironmentVariableIntValue("QMMP_TEST_MSB_LOOPS"));
@@ -98,7 +99,7 @@ int main(int argc, char **argv)
         if (!writeDiagnostic(path)) return 22;
         QFile metadata(directory.filePath(QStringLiteral("metadata.json")));
         if (!metadata.open(QIODevice::WriteOnly) ||
-            metadata.write(R"({"version":1,"mbmus":{"chip":"opn"},"tracks":{"diagnostic.msb":{"mbmus":{"chip":"opna"}}}})") < 0)
+            metadata.write(R"({"version":1,"mbmus":{"revision":"1.02a","chip":"opn"},"tracks":{"diagnostic.msb":{"mbmus":{"chip":"opna"}}}})") < 0)
             return 25;
     }
 #endif
@@ -177,6 +178,14 @@ int main(int argc, char **argv)
         if (!vgm.open(QIODevice::ReadOnly) || !vgm.seek(0x48)) return 25;
         const auto clock = vgm.read(4);
         if (clock.size() != 4 || clock == QByteArray(4, '\0')) return 25;
+
+        const std::unique_ptr<MetaDataModel> details(factory->createMetaDataModel(path, true));
+        if (!details) return 26;
+        const auto properties = details->extraProperties();
+        if (std::none_of(properties.begin(), properties.end(), [](const MetaDataItem &item) {
+            return item.name() == QStringLiteral("MBMUSic driver revision") &&
+                   item.value().toString() == QStringLiteral("1.02a");
+        })) return 26;
     }
 #endif
     const auto duration = decoder->totalTime();

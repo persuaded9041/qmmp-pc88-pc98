@@ -110,8 +110,8 @@ private:
 class MsbMetadataModel final : public MetaDataModel
 {
 public:
-    explicit MsbMetadataModel(const TrackMetadata &metadata)
-        : MetaDataModel(true), m_data(metadata) {}
+    MsbMetadataModel(const TrackMetadata &metadata, const QString &driverRevision)
+        : MetaDataModel(true), m_data(metadata), m_driverRevision(driverRevision) {}
 
     QList<MetaDataItem> extraProperties() const override
     {
@@ -133,6 +133,7 @@ public:
         add(QStringLiteral("Album (Japanese)"), m_data.albumJa);
         add(QStringLiteral("Composer (Japanese)"), m_data.artistJa);
         add(QStringLiteral("System"), m_data.system);
+        add(QStringLiteral("MBMUSic driver revision"), m_driverRevision);
         if (m_data.loop > 0)
             items << MetaDataItem(QStringLiteral("MBMUS loop"), m_data.loop, QStringLiteral("ms"));
         return items;
@@ -142,6 +143,7 @@ public:
 
 private:
     TrackMetadata m_data;
+    QString m_driverRevision;
 };
 }
 
@@ -222,8 +224,10 @@ pc98::TrackList MsbFactory::createPlayList(const QString &path, TrackInfo::Parts
 MetaDataModel *MsbFactory::createMetaDataModel(const QString &path, bool)
 {
     TrackMetadata metadata;
-    return msb::probe(path, msb::loopCount(), msb::rhythmDirectory(), metadata)
-               ? new MsbMetadataModel(metadata) : nullptr;
+    QString driverRevision;
+    return msb::probe(path, msb::loopCount(), msb::rhythmDirectory(), metadata,
+                      nullptr, nullptr, &driverRevision)
+               ? new MsbMetadataModel(metadata, driverRevision) : nullptr;
 }
 
 QDialog *MsbFactory::createSettings(QWidget *parent)
