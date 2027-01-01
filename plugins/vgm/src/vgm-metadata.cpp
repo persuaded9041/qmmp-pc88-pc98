@@ -151,7 +151,7 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
         const auto revision = firstNote.mid(revisionPrefix.size());
         const QStringList supported{QStringLiteral("0.86"), QStringLiteral("0.86a"),
                                     QStringLiteral("1.01b"), QStringLiteral("1.02a"),
-                                    QStringLiteral("1.06")};
+                                    QStringLiteral("1.03"), QStringLiteral("1.06")};
         if (supported.contains(revision)) result.mbmusRevision = revision;
     }
     mergeMetadata(path, result);

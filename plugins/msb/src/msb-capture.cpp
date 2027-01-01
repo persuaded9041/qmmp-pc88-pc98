@@ -39,7 +39,8 @@ NativeOptions options(const QString &path)
     using Revision = mbmus::DriverRevision;
     QSettings settings;
     constexpr std::pair<const char *, Revision> revisions[] = {
-        {"1.02a", Revision::v1_02a}, {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
+        {"1.02a", Revision::v1_02a}, {"1.03", Revision::v1_03},
+        {"1.06", Revision::v1_06}, {"1.01b", Revision::v1_01b},
         {"0.86a", Revision::v0_86a}, {"0.86", Revision::v0_86}
     };
     NativeOptions result{Revision::v1_02a, mbmus::OpnChip::opna, "1.02a", {}, std::nullopt};

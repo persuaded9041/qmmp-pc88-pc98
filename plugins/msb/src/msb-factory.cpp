@@ -243,7 +243,7 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
     form->addRow(tr("Loop count"), count);
 #ifdef MSB_NATIVE_BACKEND
     auto *revision = new QComboBox(dialog);
-    revision->addItems({QStringLiteral("1.02a"), QStringLiteral("1.06"), QStringLiteral("1.01b"),
+    revision->addItems({QStringLiteral("1.02a"), QStringLiteral("1.03"), QStringLiteral("1.06"), QStringLiteral("1.01b"),
                         QStringLiteral("0.86a"), QStringLiteral("0.86")});
     auto *chip = new QComboBox(dialog);
     chip->addItem(tr("YM2608 (OPNA)"), QStringLiteral("opna"));

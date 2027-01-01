@@ -142,7 +142,7 @@ An album's version-1 `metadata.json` can set `mbmus.revision` and
 ```
 
 Track keys match the filename including its extension. Supported revisions
-are `0.86`, `0.86a`, `1.01b`, `1.02a`, and `1.06`. Chip values are
+are `0.86`, `0.86a`, `1.01b`, `1.02a`, `1.03`, and `1.06`. Chip values are
 `opn` and `opna`. Missing or unknown values inherit from the album or
 the manual settings.
 
