@@ -21,22 +21,25 @@ if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
     echo "Commit or stash local changes before packaging a release." >&2
     exit 1
 fi
+mbmus_revision="$(git rev-parse HEAD:vendor/libmbmus)"
+[[ -f vendor/libmbmus/CMakeLists.txt && "$(git -C vendor/libmbmus rev-parse HEAD)" == "$mbmus_revision" ]] ||
+    { echo "Initialize the pinned libmbmus submodule before packaging." >&2; exit 1; }
 out="$PWD/dist/release/$target"
 mkdir -p "$out"
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 
 docker buildx build --pull --platform linux/amd64 --target artifacts \
-    --build-arg "BASE_IMAGE=$image" \
+    --build-arg "BASE_IMAGE=$image" --build-arg "LIBMBMUS_REVISION=$mbmus_revision" \
     --build-arg "BUILD_JOBS=${BUILD_JOBS:-2}" --output "type=local,dest=$stage/bin" .
 info="$stage/bin/BUILD-INFO.txt"
-for line in "plugin_version=$version" "os=$os" "os_version=$os_version" "architecture=x86_64"; do
+for line in "plugin_version=$version" "os=$os" "os_version=$os_version" "architecture=x86_64" "libmbmus_revision=$mbmus_revision"; do
     grep -Fxq "$line" "$info" || { echo "Unexpected build target: $line" >&2; exit 1; }
 done
 qmmp="$(sed -n 's/^qmmp_version=//p' "$info")"
 qt="$(sed -n 's/^qt_version=//p' "$info")"
 [[ "$qmmp" =~ ^2\.[234]\.[0-9]+$ && "$qt" =~ ^6\.[0-9]+\.[0-9]+$ ]]
-for file in libpmd.so libfmp.so libvgmopna.so libmsb.so qmmp-msb-helper qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper install.sh COPYING licenses/pmdmini-LICENSE.md licenses/ymfm-LICENSE licenses/98fmplayer-LICENSE licenses/unicorn/COPYING licenses/unicorn-2.1.4-source.tar.gz; do
+for file in libpmd.so libfmp.so libvgmopna.so libmsb.so qmmp-pmd-helper qmmp-fmp-helper qmmp-vgm-helper install.sh COPYING licenses/pmdmini-LICENSE.md licenses/ymfm-LICENSE licenses/98fmplayer-LICENSE licenses/libmbmus-LICENSE; do
     [[ -s "$stage/bin/$file" ]] || { echo "Missing artifact: $file" >&2; exit 1; }
 done
 name="qmmp-pc88-pc98-$version-linux-x86_64-$os$os_version-qmmp$qmmp"
@@ -49,8 +52,11 @@ cp "$stage/$name/BUILD-INFO.txt" "$out/$name.txt"
 # Include the corresponding source exactly once in the matrix.
 if [[ "$target" == ubuntu26.10 ]]; then
     source_name="qmmp-pc88-pc98-$version-source"
-    git archive --format=tar.gz --prefix="qmmp-pc88-pc98-$version/" \
-        --output="$out/$source_name.tar.gz" HEAD
+    source_root="qmmp-pc88-pc98-$version"
+    mkdir -p "$stage/source/$source_root/vendor/libmbmus"
+    git archive HEAD | tar -xf - -C "$stage/source/$source_root"
+    git -C vendor/libmbmus archive "$mbmus_revision" | tar -xf - -C "$stage/source/$source_root/vendor/libmbmus"
+    tar -C "$stage/source" -czf "$out/$source_name.tar.gz" "$source_root"
     (cd "$out" && sha256sum "$source_name.tar.gz" > "$source_name.sha256")
 fi
 printf 'Packaged %s in %s\n' "$name" "$out"

@@ -3,7 +3,6 @@
 #include "rhythm-settings.h"
 #include "vgm-metadata.h"
 #include "msb-capture.h"
-#include "msb-driver-location.h"
 #include "vgm-format.h"
 #include "pcm-process.h"
 
@@ -13,19 +12,13 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPushButton>
 #include <QStandardPaths>
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSettings>
 #include <QSpinBox>
-#ifdef MSB_NATIVE_BACKEND
 #include <QComboBox>
-#endif
 #include <qmmp/metadatamodel.h>
 
 namespace {
@@ -241,7 +234,6 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
     count->setValue(msb::loopCount());
     auto *rom = new QLineEdit(msb::rhythmDirectory(), dialog);
     form->addRow(tr("Loop count"), count);
-#ifdef MSB_NATIVE_BACKEND
     auto *revision = new QComboBox(dialog);
     revision->addItems({QStringLiteral("1.02a"), QStringLiteral("1.03"), QStringLiteral("1.06"), QStringLiteral("1.01b"),
                         QStringLiteral("0.86a"), QStringLiteral("0.86")});
@@ -253,53 +245,16 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
     chip->setCurrentIndex(qMax(0, chip->findData(current.value("MSB/chip", "opna"))));
     form->addRow(tr("Driver revision"), revision);
     form->addRow(tr("Chip"), chip);
-#else
-    auto *driverDir = new QLineEdit(msb::driverDirectory(), dialog);
-    auto *driverRow = new QWidget(dialog);
-    auto *driverLayout = new QHBoxLayout(driverRow);
-    driverLayout->setContentsMargins(0, 0, 0, 0);
-    driverLayout->addWidget(driverDir);
-    auto *browseDriver = new QPushButton(tr("Browse..."), driverRow);
-    driverLayout->addWidget(browseDriver);
-    form->addRow(tr("MBMUS.COM directory"), driverRow);
-    auto *driverHint = new QLabel(dialog);
-    driverHint->setWordWrap(true);
-    form->addRow(driverHint);
-    const auto refreshDriver = [driverDir, driverHint] {
-        const auto selected = driverDir->text().trimmed();
-        const auto directory = selected.isEmpty() ? msb::defaultDriverDirectory() : selected;
-        const auto valid = !msb::compatibleDriverInDirectory(directory).isEmpty();
-        driverHint->setText(tr("The track folder and its immediate subfolders take priority. "
-                              "Otherwise, this directory is searched for MBMUS.COM (revision 1.02a).") +
-                            QStringLiteral("\n") +
-                            (valid ? tr("Compatible driver found.") : tr("Driver not found or incompatible.")));
-    };
-    QObject::connect(driverDir, &QLineEdit::textChanged, dialog, refreshDriver);
-    QObject::connect(browseDriver, &QPushButton::clicked, dialog, [dialog, driverDir] {
-        const auto directory = QFileDialog::getExistingDirectory(dialog,
-            tr("Select MBMUS.COM directory"), driverDir->text());
-        if (!directory.isEmpty()) driverDir->setText(directory);
-    });
-    refreshDriver();
-#endif
     pc98::addRhythmSettings(form, rom, dialog, false);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     form->addRow(buttons);
-#ifdef MSB_NATIVE_BACKEND
     connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, revision, chip]() {
-#else
-    connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, count, rom, driverDir]() {
-#endif
         QSettings settings;
         settings.setValue(QStringLiteral("MSB/loops"), count->value());
         settings.setValue(QStringLiteral("MSB/rhythm_dir"), rom->text().trimmed());
-#ifdef MSB_NATIVE_BACKEND
         settings.setValue(QStringLiteral("MSB/revision"), revision->currentText());
         settings.setValue(QStringLiteral("MSB/chip"), chip->currentData());
-#else
-        settings.setValue(QStringLiteral("MSB/driver_dir"), driverDir->text().trimmed());
-#endif
         dialog->accept();
     });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
@@ -309,11 +264,7 @@ QDialog *MsbFactory::createSettings(QWidget *parent)
 void MsbFactory::showAbout(QWidget *parent)
 {
     QMessageBox::about(parent, tr("MBMUSic for Qmmp"),
-#ifdef MSB_NATIVE_BACKEND
-        tr("MBMUSic for Qmmp %1. Native sequencing via libmbmus and rendering via ymfm. GPL-2.0.")
-#else
-        tr("MBMUSic for Qmmp %1 — original driver via Unicorn, OPNA rendering via ymfm. GPL-2.0.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
-#endif
+        tr("MBMUSic for Qmmp %1. Native sequencing via libmbmus and rendering via ymfm. GPL-2.0-only.\n\nDeveloped with the assistance of ChatGPT (OpenAI).")
             .arg(QStringLiteral(MSB_PLUGIN_VERSION)));
 }
 

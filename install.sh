@@ -9,7 +9,6 @@ enable_msb=ON
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --system) system_install=true ;;
-        --with-msb) enable_msb=ON ;;
         --without-msb) enable_msb=OFF ;;
         --help|-h) echo "Usage: bash install.sh [--system] [--without-msb]"; exit 0 ;;
         *) die "Usage: bash install.sh [--system] [--without-msb]" ;;
@@ -57,7 +56,6 @@ echo "Qmmp library: $qmmp_library"
 echo "Qmmp plugins: $plugins"
 
 formats=(pmd fmp vgm)
-if [[ "$enable_msb" == ON ]]; then formats+=(msb); fi
 
 if [[ -f BUILD-INFO.txt ]]; then
     # Read the manifest as data; do not execute it.
@@ -126,7 +124,7 @@ else
     fi
     [[ -n "$headers" && "$(header_version "$headers" || true)" == "$qmmp_version" ]] ||
         die "Matching Qmmp $qmmp_version headers not found. Set QMMP_INCLUDE_DIR (the parent of qmmp/)."
-    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_QMMP_PLUGINS=ON -DENABLE_PMD=ON -DENABLE_FMP=ON -DENABLE_VGM=ON -DENABLE_MSB="$enable_msb" \
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_QMMP_PLUGINS=ON -DENABLE_PMD=ON -DENABLE_FMP=ON -DENABLE_VGM=ON -DENABLE_MSB="$enable_msb" \
         -DQMMP_LIBRARY="$qmmp_library" -DQMMP_INCLUDE_DIR="$headers"
     cmake --build build --parallel "${JOBS:-2}"
     bin_dir="$PWD/build"
@@ -194,7 +192,6 @@ temporary="$(mktemp "$HOME/.local/bin/.qmmp-pc88-pc98.XXXXXXXX")"
     printf 'export QMMP_PMD_HELPER=%q\n' "$helper_dir/qmmp-pmd-helper"
     printf 'export QMMP_FMP_HELPER=%q\n' "$helper_dir/qmmp-fmp-helper"
     printf 'export QMMP_VGM_HELPER=%q\n' "$helper_dir/qmmp-vgm-helper"
-    if [[ "$enable_msb" == ON ]]; then printf 'export QMMP_MSB_HELPER=%q\n' "$helper_dir/qmmp-msb-helper"; fi
     printf 'exec %q "$@"\n' "$qmmp_bin"
 } > "$temporary"
 chmod 755 "$temporary"

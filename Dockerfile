@@ -2,6 +2,7 @@
 ARG BASE_IMAGE=ubuntu:26.10
 FROM ${BASE_IMAGE} AS build
 ARG BUILD_JOBS=2
+ARG LIBMBMUS_REVISION=unknown
 WORKDIR /project
 COPY scripts/build-container.sh /usr/local/bin/build-container
 RUN bash /usr/local/bin/build-container dependencies

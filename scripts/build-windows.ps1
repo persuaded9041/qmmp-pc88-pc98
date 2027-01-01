@@ -20,6 +20,14 @@ function Fetch($Url, $Path, $Hash, $Algorithm = 'SHA256') {
     }
     if ((Get-FileHash $Path -Algorithm $Algorithm).Hash -ne $Hash) { throw "Checksum mismatch: $Path" }
 }
+$MbmusRevision = git rev-parse 'HEAD:vendor/libmbmus'
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path 'vendor/libmbmus/CMakeLists.txt')) {
+    throw 'Initialize the pinned libmbmus submodule before packaging'
+}
+$MbmusCheckout = git -C vendor/libmbmus rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $MbmusCheckout -ne $MbmusRevision) {
+    throw 'libmbmus checkout does not match the recorded submodule commit'
+}
 $SevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
 if (-not (Test-Path $SevenZip)) { throw '7-Zip is required' }
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -61,10 +69,7 @@ $CompilerBin = $Compiler[0].Directory.FullName
 $PlayerBin = Join-Path $Player 'bin'
 $QtBin = Join-Path $QtPrefix 'bin'
 $OriginalPath = $env:PATH
-$GitRoot = Split-Path (Split-Path (Get-Command git.exe).Source)
-$GitUnix = Join-Path $GitRoot 'usr/bin'
-if (-not (Test-Path (Join-Path $GitUnix 'sh.exe'))) { throw 'Git for Windows Unix tools are required for Unicorn' }
-$env:PATH = "$PlayerBin;$QtBin;$CompilerBin;$GitUnix;$OriginalPath"
+$env:PATH = "$PlayerBin;$QtBin;$CompilerBin;$OriginalPath"
 $env:QT_QPA_PLATFORM = 'offscreen'
 $CompilerVersion = & $Compiler[0].FullName '-dumpfullversion'
 if ($LASTEXITCODE -ne 0 -or $CompilerVersion -ne '13.1.0') { throw 'Unexpected MinGW version' }
@@ -100,13 +105,13 @@ $env:PATH = "$PlayerBin;$OriginalPath"
 Run 'ctest.exe' @('--test-dir', $Build, '--output-on-failure')
 $Objdump = Join-Path $CompilerBin 'objdump.exe'
 $Modules = @('pmd.dll', 'fmp.dll', 'vgmopna.dll', 'msb.dll')
-$Helpers = @('qmmp-pmd-helper.exe', 'qmmp-fmp-helper.exe', 'qmmp-vgm-helper.exe', 'qmmp-msb-helper.exe')
+$Helpers = @('qmmp-pmd-helper.exe', 'qmmp-fmp-helper.exe', 'qmmp-vgm-helper.exe')
 foreach ($Binary in ($Modules + $Helpers)) {
     $Imports = & $Objdump '-p' (Join-Path $Build $Binary)
     if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $Binary" }
     $Dlls = @($Imports | Select-String 'DLL Name:\s*(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
     foreach ($Dll in $Dlls) {
-        if ($Binary -eq 'qmmp-msb-helper.exe' -and $Dll -match '(?i)unicorn|python') { throw "Unexpected MSB runtime dependency: $Dll" }
+        if ($Dll -match '(?i)unicorn|python') { throw "Unexpected runtime dependency in ${Binary}: $Dll" }
         if ($Dll -notmatch '^(api-ms-|ext-ms-)' -and
             -not (Test-Path (Join-Path $PlayerBin $Dll)) -and
             -not (Test-Path (Join-Path $env:SystemRoot "System32/$Dll"))) {
@@ -130,11 +135,7 @@ New-Item -ItemType Directory -Force $InputDir, $BinDir, $Licenses | Out-Null
 foreach ($Binary in $Modules) { Copy-Item (Join-Path $Build $Binary) $InputDir }
 foreach ($Binary in $Helpers) { Copy-Item (Join-Path $Build $Binary) $BinDir }
 Copy-Item README.md, COPYING $Package
-$Unicorn = Join-Path $Build '_deps/unicorn-src'
-$UnicornLicenses = Join-Path $Licenses 'unicorn'
-New-Item -ItemType Directory -Force $UnicornLicenses | Out-Null
-Copy-Item (Join-Path $Unicorn 'COPYING*'), (Join-Path $Unicorn 'AUTHORS.TXT'), (Join-Path $Unicorn 'CREDITS.TXT') $UnicornLicenses
-Run 'tar.exe' @('-czf', (Join-Path $Licenses 'unicorn-2.1.4-source.tar.gz'), '-C', (Join-Path $Build '_deps'), 'unicorn-src')
+Copy-Item vendor/libmbmus/LICENSE (Join-Path $Licenses 'libmbmus-LICENSE')
 Copy-Item vendor/README.md (Join-Path $Licenses 'README.md')
 Copy-Item vendor/pmdmini/LICENSE.md (Join-Path $Licenses 'pmdmini-LICENSE.md')
 Copy-Item vendor/pmdmini/src/ymfm/LICENSE (Join-Path $Licenses 'ymfm-LICENSE')
@@ -150,6 +151,7 @@ os=windows
 os_version=10/11
 compiler=MinGW GCC 13.1.0
 architecture=x86_64
+libmbmus_revision=$MbmusRevision
 "@
 # Use LF in manifests and checksum lists so the Linux release job can check them.
 $Manifest = ($Manifest -replace "`r`n", "`n") + "`n"

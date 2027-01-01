@@ -14,14 +14,12 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QPluginLoader>
-#include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <array>
 #include <algorithm>
 #include <memory>
 #include <type_traits>
-#ifdef MSB_NATIVE_BACKEND
 #include "mbmus/header.hpp"
 #include <QDirIterator>
 #include <qmmp/metadatamodel.h>
@@ -50,7 +48,6 @@ bool writeDiagnostic(const QString &path)
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
 }
 } // namespace
-#endif
 
 template<class T> const TrackInfo &track(const T &item)
 {
@@ -83,7 +80,6 @@ int main(int argc, char **argv)
     QCoreApplication::setApplicationName("msb");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-#ifdef MSB_NATIVE_BACKEND
     const bool synthetic = path.isEmpty();
     const auto revision = qEnvironmentVariable("QMMP_TEST_MSB_REVISION", QStringLiteral("1.02a"));
     const auto chip = qEnvironmentVariable("QMMP_TEST_MSB_CHIP", QStringLiteral("opna"));
@@ -102,7 +98,6 @@ int main(int argc, char **argv)
             metadata.write(R"({"version":1,"mbmus":{"revision":"1.02a","chip":"opn"},"tracks":{"diagnostic.msb":{"mbmus":{"chip":"opna"}}}})") < 0)
             return 25;
     }
-#endif
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
     auto *factory = qobject_cast<DecoderFactory *>(loader.instance());
     if (!factory) { qCritical() << loader.errorString(); return 4; }
@@ -112,38 +107,17 @@ int main(int argc, char **argv)
     invalid.setData(QByteArray(64, '\0'));
     invalid.open(QIODevice::ReadOnly);
     if (factory->canDecode(&invalid)) return 19;
-    // Verify that the native capture process can actually execute using the
-    // packaged runtime, rather than only testing that the plugin loads.
-    const auto captureHelper = qEnvironmentVariable("QMMP_MSB_HELPER");
-    if (!captureHelper.isEmpty()) {
-        QProcess capture;
-        capture.start(captureHelper, {QStringLiteral("--self-test")});
-        if (!capture.waitForStarted(5000) || !capture.waitForFinished(10000) ||
-            capture.exitStatus() != QProcess::NormalExit || capture.exitCode() != 0 ||
-            !capture.readAllStandardOutput().contains("MSB capture protocol passed")) {
-            qCritical() << capture.errorString() << capture.readAllStandardError();
-            return 20;
-        }
-    }
 #ifndef Q_OS_WIN
-    // The settings dialog exposes only loop count and the two resource directories.
+    // The dialog exposes the playback profile, loop count and rhythm ROM settings.
     {
         std::unique_ptr<QDialog> dialog(factory->createSettings(nullptr));
-#ifdef MSB_NATIVE_BACKEND
         if (!dialog || dialog->findChildren<QLineEdit *>().size() != 2 ||
             dialog->findChildren<QSpinBox *>().size() != 1 ||
             !dialog->findChildren<QCheckBox *>().isEmpty() ||
             dialog->findChildren<QComboBox *>().size() != 2) return 21;
-#else
-        if (!dialog || dialog->findChildren<QLineEdit *>().size() != 3 ||
-            dialog->findChildren<QSpinBox *>().size() != 1 ||
-            !dialog->findChildren<QCheckBox *>().isEmpty() ||
-            !dialog->findChildren<QComboBox *>().isEmpty()) return 21;
-#endif
     }
 #endif
     // The distributed test requires no proprietary driver or music.
-    if (path.isEmpty()) return 0;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || !factory->canDecode(&file)) return 6;
     QElapsedTimer timer;
@@ -164,12 +138,13 @@ int main(int argc, char **argv)
         }
         clearTracks(tracks);
     }
-    qInfo() << "Uncached playlist entries:" << argc - 3 << "in" << timer.elapsed() << "ms";
+    qInfo() << "Uncached playlist entries:" << qMax(1, argc - 3) << "in" << timer.elapsed() << "ms";
 
     // Playback waits for a complete capture; subsequent imports use its duration.
+    timer.restart();
     std::unique_ptr<Decoder> decoder(factory->create(path, nullptr));
     if (!decoder || !decoder->initialize()) return 9;
-#ifdef MSB_NATIVE_BACKEND
+    qInfo() << "Decoder initialization:" << timer.elapsed() << "ms";
     if (synthetic) {
         QDirIterator captures(directory.path(), {QStringLiteral("*.vgm")}, QDir::Files,
                               QDirIterator::Subdirectories);
@@ -187,7 +162,6 @@ int main(int argc, char **argv)
                    item.value().toString() == QStringLiteral("1.02a");
         })) return 26;
     }
-#endif
     const auto duration = decoder->totalTime();
     if (duration <= 100) return 8;
     timer.restart();
@@ -204,8 +178,10 @@ int main(int argc, char **argv)
     std::array<unsigned char, 4096> first{}, second{};
     decoder->seek(position);
     if (decoder->read(first.data(), first.size()) != qint64(first.size())) return 10;
+    timer.restart();
     decoder->seek(position);
     if (decoder->read(second.data(), second.size()) != qint64(second.size()) || first != second) return 12;
+    qInfo() << "Cached seek and read:" << timer.nsecsElapsed() / 1000 << "us";
     const auto hasSignal = [](const auto &buffer, qint64 size) {
         return std::any_of(buffer.begin(), buffer.begin() + size, [](unsigned char byte) {
             return byte != 0;
@@ -223,7 +199,6 @@ int main(int argc, char **argv)
         }
         if (count < 0) return 11;
     }
-#ifdef MSB_NATIVE_BACKEND
     // Read through the last 50 ms, including the end of a render with a fade.
     decoder->seek(duration - 50);
     qint64 tailBytes = 0;
@@ -233,10 +208,20 @@ int main(int argc, char **argv)
         if (tailBytes > 16384) return 23;
     }
     if (count < 0 || tailBytes == 0) return 23;
-#endif
     if (!audible) return 24;
     qInfo() << "PCM is non-zero; seek is repeatable.";
     decoder.reset();
+    if (synthetic) {
+        QFile metadata(directory.filePath(QStringLiteral("metadata.json")));
+        const QByteArray stoppedProfile = R"({"version":1,"mbmus":{"revision":"1.02a","chip":"opna"},"tracks":{"diagnostic.msb":{"mbmus":{"stop_after_irqs":32}}}})";
+        if (!metadata.open(QIODevice::WriteOnly) || metadata.write(stoppedProfile) != stoppedProfile.size())
+            return 27;
+        metadata.close();
+        const std::unique_ptr<Decoder> stopped(factory->create(path, nullptr));
+        if (!stopped || !stopped->initialize() || stopped->totalTime() <= 100 ||
+            stopped->totalTime() >= duration)
+            return 27;
+    }
     for (int i = 4; i < argc; ++i) {
         const auto extra = QString::fromLocal8Bit(argv[i]);
         std::unique_ptr<Decoder> next(factory->create(extra, nullptr));
