@@ -15,7 +15,8 @@ if kind == "vgmopna":
     struct.pack_into("<I", header, 0x18, 88200)
     body = bytes([0x55,0,0xf0,0x55,1,1,0x55,7,0x3e,0x55,8,12])
     body += (b"\x61" + struct.pack("<H", 44100)) * 2 + b"\x66"
-    gd3 = ("\0".join(["Diagnostic", "", "", "", "", "", "", "", "", "", ""]) + "\0").encode("utf-16le")
+    fields = ["Diagnostic"] + [""] * 9 + ["MBMUSic driver revision: 1.06"]
+    gd3 = ("\0".join(fields) + "\0").encode("utf-16le")
     tags = b"Gd3 " + struct.pack("<II", 0x100, len(gd3)) + gd3
     struct.pack_into("<I", header, 0x14, len(header)+len(body)-0x14)
     struct.pack_into("<I", header, 4, len(header)+len(body)+len(tags)-4)

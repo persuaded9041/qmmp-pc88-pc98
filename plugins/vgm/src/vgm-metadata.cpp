@@ -125,6 +125,7 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
     if (first < 0 || second < 0 || third < 0) return false;
     bool ok = false;
     TrackMetadata result;
+    result.chip = chip == Chip::OPN ? QStringLiteral("YM2203 (OPN)") : QStringLiteral("YM2608 (OPNA)");
     result.format = chip == Chip::OPN ? QStringLiteral("VGM (YM2203)") : QStringLiteral("VGM (YM2608)");
     result.duration = output.left(first).toLongLong(&ok);
     if (!ok || result.duration <= 0 || result.duration > maxDurationMs) return false;
@@ -144,6 +145,15 @@ bool probe(const QString &path, int loops, const QString &rom, TrackMetadata &in
     result.date = text(8);
     result.creator = text(9);
     result.memo = text(10);
+    const auto revisionPrefix = QStringLiteral("MBMUSic driver revision: ");
+    const auto firstNote = result.memo.section(QLatin1Char('\n'), 0, 0).trimmed();
+    if (firstNote.startsWith(revisionPrefix)) {
+        const auto revision = firstNote.mid(revisionPrefix.size());
+        const QStringList supported{QStringLiteral("0.86"), QStringLiteral("0.86a"),
+                                    QStringLiteral("1.01b"), QStringLiteral("1.02a"),
+                                    QStringLiteral("1.06")};
+        if (supported.contains(revision)) result.mbmusRevision = revision;
+    }
     mergeMetadata(path, result);
     info = result;
     return true;

@@ -16,6 +16,7 @@ struct TrackMetadata
     int rate = 0;
     QString titleJa, album, albumJa, artistJa, system, date, creator;
     QString format;
+    QString chip, mbmusRevision;
     QString title;
     QString artist;
     QString arranger;

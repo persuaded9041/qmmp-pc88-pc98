@@ -96,6 +96,11 @@ tracks. Optional album-local `metadata.json`:
 Native Japanese comments are preserved; English translations appear separately.
 Sources are read-only.
 
+VGM track details show the chip declared in the VGM header. A VGM
+exported from MBMUSic can also display its source revision if the first
+line of its embedded GD3 notes is, for example,
+`MBMUSic driver revision: 1.06`.
+
 ## Development
 
 ```sh
